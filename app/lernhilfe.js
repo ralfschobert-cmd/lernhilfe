@@ -10,6 +10,13 @@ window.onerror=window.onerror||function(m,u,l){var d=document.createElement("div
 (function(){
 "use strict";
 
+/* Offline-Speicher einschalten (sw.js im Hauptordner, gilt für alle Lernhilfen) */
+try{
+  const src=document.currentScript&&document.currentScript.src;
+  if(src&&'serviceWorker' in navigator&&window.isSecureContext)
+    navigator.serviceWorker.register(new URL('../sw.js',src).href,{scope:new URL('../',src).href}).catch(()=>{});
+}catch(e){}
+
 /* ---------- Hilfsfunktionen ---------- */
 const $=(s,root)=>(root||document).querySelector(s);
 const $$=(s,root)=>Array.prototype.slice.call((root||document).querySelectorAll(s));

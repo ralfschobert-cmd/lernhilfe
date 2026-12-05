@@ -76,3 +76,7 @@ textarea.write{width:100%;font:inherit;font-size:17px;padding:12px;border-radius
 textarea{width:100%;min-height:180px;font:14px/1.45 ui-monospace,Menlo,monospace;padding:12px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--ink)}
 header .back{color:#cfe0f3;font-weight:800;text-decoration:none;display:block;width:100%}
 
+/* Vergleichstabellen: passen ohne Seitwärts-Scrollen aufs iPhone */
+table.vergleich{table-layout:fixed;font-size:14px;hyphens:auto;-webkit-hyphens:auto;overflow-wrap:break-word}
+table.vergleich th,table.vergleich td{padding:8px 6px}
+table.vergleich tbody th{color:var(--ink);font-weight:700}

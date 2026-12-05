@@ -21,6 +21,14 @@ erdkunde-orientierung/
 Eine Änderung in `app/` gilt sofort für alle Lernhilfen. Übungszettel und Lösungsblatt werden aus
 `druck:{...}` in `inhalt.js` erzeugt (Punkte, Gesamtpunkte, Notenvorschlag, typische Fehler automatisch).
 
+## Offline nutzen
+
+`sw.js` (Offline-Speicher) lädt beim Öffnen der Startseite alle dort verlinkten Lernhilfen auf das Gerät
+(je Ordner: Seite, `inhalt.js`, Übungszettel, Lösungen, dazu `app/`). Die Startseite zeigt dann „✓ Offline bereit“.
+Mit Internet wird immer die neueste Fassung geladen, ohne Internet die gespeicherte. Bei neuen Lernhilfen
+muss an `sw.js` nichts geändert werden. Wichtig ist nur, dass der Eintrag auf der Startseite auf den Ordner
+mit Schrägstrich zeigt (`href="ordner/"`). Neue Dateinamen in einer Lernhilfe in `sw.js` unter `JE_LERNHILFE` ergänzen.
+
 ## Neue Lernhilfe anlegen
 
 1. Ordner `_vorlage` kopieren, z. B. nach `mathe-brueche/`.

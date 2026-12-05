@@ -1,0 +1,10 @@
+{
+  "name": "Meine Lernhilfen",
+  "short_name": "Lernhilfen",
+  "start_url": "./",
+  "scope": "./",
+  "display": "browser",
+  "background_color": "#123d6e",
+  "theme_color": "#123d6e",
+  "icons": [{ "src": "icon.png", "sizes": "180x180", "type": "image/png" }]
+}

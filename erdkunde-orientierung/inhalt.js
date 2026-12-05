@@ -89,11 +89,18 @@ Lernhilfe.inhalt({
   <p><b>Schrägluftbild:</b> schräg von oben aus dem Flugzeug fotografiert. Man erkennt Häuser, Plätze und Straßen gut. <b>Für Karten ist es aber nicht zu empfehlen.</b></p>
   <p><b>Senkrechtluftbild:</b> Man sieht senkrecht nach unten. Man sieht die Gebäude nicht mehr von der Seite, sondern nur ihren <b>Grundriss</b>. Darum ist es <b>schwieriger, sie zu erkennen</b>. Aus Senkrechtluftbildern macht man Karten.</p>
   <h3>Aus deinem Heft: Was erkennt man?</h3>
-  <div style="overflow-x:auto"><table><thead><tr><th>Schrägluftbild</th><th>Senkrechtluftbild</th></tr></thead><tbody>
-  <tr><td>Hauswände und Fenster (Seitenansicht)</td><td>Dächer (nur von oben)</td></tr>
-  <tr><td>Menschen, Autos, Schatten</td><td>Straßen und Flüsse</td></tr>
-  <tr><td>Kirchen, Solarplatten</td><td>Häuser und Bäume (von oben)</td></tr>
-  </tbody></table></div>
+  <p>Vergleich wie im Tafelbild: Was erkennt man genau, was weniger deutlich?</p>
+  <table class="vergleich"><colgroup><col style="width:28%"><col style="width:36%"><col style="width:36%"></colgroup>
+  <thead><tr><th></th><th>Schräg&shy;luftbild</th><th>Senkrecht&shy;luftbild</th></tr></thead><tbody>
+  <tr><th>Blick</th><td>schräg von oben</td><td>senkrecht von oben</td></tr>
+  <tr><th>Häuser</th><td><b>Wände und Fenster</b> (Seitenansicht)</td><td><b>nur Dächer</b> (Grundriss)</td></tr>
+  <tr><th>Kirchen</th><td>gut zu erkennen, mit <b>Kirchturm</b></td><td>nur das Dach, schwerer zu erkennen</td></tr>
+  <tr><th>Menschen, Autos, Solarplatten, Schatten</th><td>gut zu sehen</td><td>weniger deutlich</td></tr>
+  <tr><th>Straßen, Flüsse, Bäume</th><td>zum Teil von Häusern verdeckt</td><td>gut zu sehen, auch der <b>Verlauf der Flüsse</b></td></tr>
+  <tr><th>Größen und Abstände</th><td>vorne groß, hinten klein</td><td>überall gleich, gut zu vergleichen</td></tr>
+  <tr><th>Für eine Karte?</th><td>nicht geeignet</td><td><b>geeignet</b>: daraus macht man Karten</td></tr>
+  </tbody></table>
+  <p class="merk">Merke: Schrägluftbild = Häuser von der Seite (Wände, Fenster, Kirchturm). Senkrechtluftbild = nur Dächer und Grundriss, dafür der Verlauf von Straßen und Flüssen. Aus dem Senkrechtluftbild macht man Karten.</p>
   <h3>Karten vereinfachen und übertreiben</h3>
   <p><b>Vereinfachen:</b> Nicht jede Einzelheit passt in eine Karte. Deshalb wird nicht jedes Haus abgebildet und Grundrisse werden vereinfacht.</p>
   <p><b>Übertreiben:</b> Wege und Wasserläufe sind oft nur wenige Meter breit. Sie werden <b>breiter gezeichnet</b>, damit man sie auf der Karte erkennen kann.</p>
@@ -250,8 +257,8 @@ Lernhilfe.inhalt({
          {t:'Bei Planquadraten nennt man zuerst die Zahl, dann den Buchstaben.',a:'F',fix:'Erst der Buchstabe, dann die Zahl: B3.'},
          {t:'Mit der Maßstabsleiste kann man Entfernungen messen.',a:'R'}]}]},
       {t:'Ergänze die Tabelle: Was erkennt man gut auf welchem Luftbild?',p:6,
-       z:[{woerter:['Fenster','Dächer','Hauswände','Straßen','Menschen','Flüsse']},{tabelle:{kopf:['Schrägluftbild','Senkrechtluftbild'],zeilen:3}}],
-       l:'Schrägluftbild: Fenster, Hauswände, Menschen · Senkrechtluftbild: Dächer, Straßen, Flüsse'},
+       z:[{woerter:['Fenster','Dächer','Hauswände','Grundriss','Kirchturm','Verlauf der Flüsse']},{tabelle:{kopf:['Schrägluftbild','Senkrechtluftbild'],zeilen:3}}],
+       l:'Schrägluftbild: Fenster, Hauswände, Kirchturm · Senkrechtluftbild: Dächer, Grundriss, Verlauf der Flüsse'},
       {t:'Bestimme die Planquadrate auf der Karte.',p:4,
        z:[{bild:'karte'},'Schule: ___ &nbsp; See: ___ &nbsp; Bahnhof: ___ &nbsp; Sportplatz: ___'],
        l:'Schule B2 · See B4 · Bahnhof D5 · Sportplatz A1'},
