@@ -22,11 +22,14 @@ const $=(s,root)=>(root||document).querySelector(s);
 const $$=(s,root)=>Array.prototype.slice.call((root||document).querySelectorAll(s));
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
-const norm=t=>String(t).toLowerCase().replace(/ä/g,'ae').replace(/ö/g,'oe').replace(/ü/g,'ue').replace(/ß/g,'ss').replace(/[–—]/g,'-').replace(/\s+/g,' ').trim();
+const norm=t=>String(t).toLowerCase().replace(/ä/g,'ae').replace(/ö/g,'oe').replace(/ü/g,'ue').replace(/ß/g,'ss').replace(/[–—]/g,'-').replace(/[’‘`´]/g,"'").replace(/\s+/g,' ').trim();
 const has=(t,ks)=>ks.some(k=>t.indexOf(norm(k))>=0);
 function lev(a,b){const m=[];for(let i=0;i<=a.length;i++){m[i]=[i];for(let j=1;j<=b.length;j++)m[i][j]=i?Math.min(m[i-1][j]+1,m[i][j-1]+1,m[i-1][j-1]+(a[i-1]===b[j-1]?0:1)):j}return m[a.length][b.length]}
 /* kleine Tippfehler erlaubt: ab 6 Buchstaben 1 Fehler, ab 10 Buchstaben 2 Fehler */
-const near=(a,b)=>{a=norm(a).replace(/[^a-z0-9]/g,'');b=norm(b).replace(/[^a-z0-9]/g,'');const tol=b.length>=10?2:b.length>=6?1:0;return lev(a,b)<=tol};
+const near=(a,b,exakt)=>{a=norm(a).replace(/[^a-z0-9]/g,'');b=norm(b).replace(/[^a-z0-9]/g,'');const tol=exakt?0:b.length>=10?2:b.length>=6?1:0;return lev(a,b)<=tol};
+/* exakt (z. B. Englisch-Vokabeln): Rechtschreibung muss stimmen. q.exakt oder D.exakt; q.exakt:false schaltet es für eine Aufgabe aus */
+const istExakt=(q,c)=>q.exakt!=null?!!q.exakt:!!(c&&c.daten&&c.daten.exakt);
+const kurz=t=>norm(t).replace(/[^a-z0-9' ]/g,'').replace(/\s+/g,' ').trim();
 const ZAHLWORT=['null','einen','beide','alle drei','alle vier','alle fünf','alle sechs','alle sieben','alle acht','alle neun','alle zehn'];
 
 function zeigeFehler(text){
@@ -48,7 +51,8 @@ const FEHLER={
   format:{name:'Planquadrat falsch geschrieben',erkl:'Ein Planquadrat schreibt man als Buchstabe plus Zahl, z. B. C3.'},
   falschesFeld:{name:'falsches Planquadrat abgelesen',erkl:'Das ist ein anderes Feld. Fahre mit einem Finger die Spalte (Buchstabe) nach unten und mit dem anderen die Zeile (Zahl) nach rechts.'},
   vertauscht:{name:'Zeile und Spalte vertauscht',erkl:'Du hast Spalte und Zeile vertauscht. Die Buchstaben geben die senkrechte Spalte an, die Zahlen die waagerechte Zeile.'},
-  halb:{name:'Planquadrat halb richtig',erkl:'Fast! Ein Teil stimmt. Prüfe den anderen Teil noch einmal.'}
+  halb:{name:'Planquadrat halb richtig',erkl:'Fast! Ein Teil stimmt. Prüfe den anderen Teil noch einmal.'},
+  schreib:{name:'Rechtschreibung (fast richtig)',erkl:'Fast richtig! Achte genau auf die Schreibweise, Buchstabe für Buchstabe.'}
 };
 
 /* ---------- Aufgabentypen ----------
@@ -128,7 +132,12 @@ typ('order',{
 typ('word',{
   html:()=>`<div class="acts"><input class="ans wide" id="ans" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Antwort"><button class="btn" id="go">Prüfen</button></div>`,
   bind:(q,c)=>eingabe(c,i=>c.submit(i.value,null),true),
-  pruefe:(q,a)=>{if(q.accept.some(x=>near(a,x)))return{ok:1};const t=norm(a);for(const k in (q.e||{}))if(t.indexOf(k)>=0)return{err:'wort',msg:q.e[k]};return{err:'wort'}},
+  pruefe:(q,a,c)=>{
+    const ex=istExakt(q,c);
+    if(q.accept.some(x=>near(a,x,ex)))return{ok:1};
+    const t=norm(a);for(const k in (q.e||{}))if(t.indexOf(k)>=0)return{err:q.eTyp||'wort',msg:q.e[k]};
+    if(ex&&q.accept.some(x=>near(a,x)))return{err:'schreib'};
+    return{err:'wort'}},
   text:(q,a)=>String(a).trim(),
   lob:q=>'Richtig geschrieben: '+(q.model||q.accept[0]),
   loesung:q=>q.model||q.accept[0]
@@ -152,11 +161,19 @@ typ('text',{
 typ('gap',{
   html:q=>`<p class="gap">${q.parts.map((t,i)=>esc(t)+(i<q.slots.length?`<input class="gin" data-i="${i}" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Lücke ${i+1}">`:'')).join('')}</p><div class="acts"><button class="btn" id="go">Prüfen</button></div>`,
   bind:(q,c)=>{$('#go',c.box).onclick=()=>{const v=$$('.gin',c.box).map(x=>x.value.trim());if(v.some(x=>!x)){c.fb('warn','Noch nicht fertig','Füll alle Lücken aus.');return}c.submit(v,null)}},
-  pruefe:(q,ans)=>{
-    const used=[];let n=0;
-    ans.forEach((a,i)=>{if(q.anyOrder){const j=q.slots.findIndex((sl,k)=>used.indexOf(k)<0&&sl.some(x=>near(a,x)));if(j>=0){used.push(j);n++}}else if(q.slots[i].some(x=>near(a,x)))n++});
+  pruefe:(q,ans,c)=>{
+    const ex=istExakt(q,c),used=[];let n=0;const fast=[];
+    ans.forEach((a,i)=>{
+      if(q.anyOrder){const j=q.slots.findIndex((sl,k)=>used.indexOf(k)<0&&sl.some(x=>near(a,x,ex)));if(j>=0){used.push(j);n++}else if(ex&&q.slots.some(sl=>sl.some(x=>near(a,x))))fast.push(i+1)}
+      else if(q.slots[i].some(x=>near(a,x,ex)))n++;
+      else if(ex&&q.slots[i].some(x=>near(a,x)))fast.push(i+1);
+    });
     if(n===q.slots.length)return{ok:1};
+    /* falsch: {'falsche antwort':'Erklärung'} – gezielte Erklärung für typische falsche Wörter */
+    /* Wert: 'Erklärung' oder ['Erklärung','fehlertyp'] */
+    if(q.falsch)for(let i=0;i<ans.length;i++){const m=q.falsch[kurz(ans[i])];if(m&&!(q.slots[i]||[]).some(x=>near(ans[i],x,ex))){const arr=Array.isArray(m);return{err:(arr&&m[1])||q.falschTyp||'luecke',msg:'Lücke '+(i+1)+': '+(arr?m[0]:m)}}}
     if(q.typeErr&&ans.some(a=>q.typeErr.some(k=>norm(a).indexOf(k)>=0)))return{err:'luecke',msg:q.typeMsg};
+    if(fast.length)return{err:'schreib',msg:n+' von '+q.slots.length+' Lücken sind richtig. Bei Lücke '+fast.join(' und ')+' fast: Achte genau auf die Schreibweise.'};
     return{err:'luecke',msg:n+' von '+q.slots.length+' Lücken sind richtig.'};
   },
   text:(q,a)=>a.join(' / '),
@@ -188,6 +205,27 @@ typ('zahl',{
   text:(q,a)=>String(a).trim(),
   loesung:q=>q.model||String([].concat(q.a)[0])+(q.einheit?' '+q.einheit:'')
 });
+
+/* ---------- Hören: jede Aufgabe kann hoer:'Text' haben (Vorlesen mit der Stimme des Geräts) ---------- */
+const kannSprechen=()=>!!(window.speechSynthesis&&window.SpeechSynthesisUtterance);
+function sprich(text,lang,rate){
+  if(!kannSprechen())return;
+  const s=window.speechSynthesis;s.cancel();
+  const u=new SpeechSynthesisUtterance(text);u.lang=lang||'en-GB';u.rate=rate||0.9;
+  try{const v=s.getVoices().filter(v=>v.lang&&v.lang.replace('_','-').indexOf(u.lang)===0);if(v.length)u.voice=v[0]}catch(e){}
+  s.speak(u);
+}
+function stopSprechen(){try{if(kannSprechen())window.speechSynthesis.cancel()}catch(e){}}
+function hoerHtml(q){
+  if(!kannSprechen())return `<div class="hoer"><p class="small">Dein Gerät kann nicht vorlesen. Lass dir den Text vorlesen oder lies ihn hier:</p><p class="ex">${esc(q.hoer)}</p></div>`;
+  return `<div class="hoer"><p class="small">🎧 Hör gut zu. Du kannst den Text so oft anhören, wie du willst.</p><div class="acts"><button class="btn" id="hoer1">▶ Anhören</button><button class="btn ghost" id="hoer2">Langsam</button><button class="btn ghost" id="hoer0">Stopp</button></div></div>`;
+}
+function hoerBind(q,box){
+  const b1=$('#hoer1',box);if(!b1)return;
+  b1.onclick=()=>sprich(q.hoer,q.lang,q.rate||0.9);
+  $('#hoer2',box).onclick=()=>sprich(q.hoer,q.lang,0.65);
+  $('#hoer0',box).onclick=stopSprechen;
+}
 
 /* ---------- Start ---------- */
 let gestartet=false;
@@ -284,7 +322,7 @@ function app(D){
   const solution=q=>T(q).loesung?T(q).loesung(q):(q.model||q.a);
 
   function picker(box){
-    const grp=r=>`<h3>${RN[r]}</h3><p class="small">${RTXT[r]}</p><div class="opts">${Object.keys(SETS).filter(k=>SETS[k].r===r).map(k=>`<button class="opt" data-set="${k}"><b>${esc(SETS[k].t)}</b> · ${Q.filter(SETS[k].f).length} Aufgaben</button>`).join('')}</div>`;
+    const grp=r=>`<h3>${RN[r]}</h3><p class="small">${RTXT[r]}</p><div class="opts">${Object.keys(SETS).filter(k=>SETS[k].r===r).map(k=>`<button class="opt" data-set="${k}"><b>${esc(SETS[k].t)}</b> · ${Q.filter(SETS[k].f).length} Aufgabe${Q.filter(SETS[k].f).length===1?'':'n'}</button>`).join('')}</div>`;
     const L=st.set?ids():[],todo=st.set&&st.i<L.length&&(st.i>0||Object.keys(st.res).length>0);
     const runden=[1,2].filter(r=>Object.keys(SETS).some(k=>SETS[k].r===r));
     box.innerHTML=`${todo?`<div class="card"><h2>Weitermachen?</h2><p>Du warst bei <b>${esc(RN[aktSatz().r]+' – '+aktSatz().t)}</b>, Aufgabe ${st.i+1} von ${L.length}.</p><div class="acts"><button class="btn" id="resume">Weitermachen</button></div><p class="small">Wenn du unten eine neue Übung wählst, fängst du von vorne an.</p></div>`:''}<div class="card"><h2>Was möchtest du üben?</h2><p>${runden.length>1?'In Runde 1 probierst du so lange, bis es stimmt. In Runde 2 hast du zwei Versuche. ':''}Wenn du nicht weiterweißt, tipp auf „Tipp“.${runden.length>1?' Tipp: Erst Runde 1, dann Runde 2.':''}</p>${runden.map(grp).join('')}
@@ -298,12 +336,13 @@ function app(D){
     if(!st.set||st.pick)return picker(box);
     const L=ids();
     if(st.i>=L.length){box.innerHTML=`<div class="card"><h2>Geschafft!</h2><p>Du hast alle ${L.length} Aufgaben bearbeitet.</p><div class="acts"><a class="btn" href="#auswertung" style="text-decoration:none">Zur Auswertung</a><button class="btn ghost" id="restart">Neue Übung</button></div></div>`;$('#restart').onclick=restart;return}
+    stopSprechen();
     const qi=L[st.i],q=Q[qi],K=key(qi),ty=T(q),r=st.res[K]||{tries:0,answers:[],errs:[]};
     const ctx={box,r,daten:D,bild,fb,submit:null};
     box.innerHTML=`<div class="qhead"><span>Aufgabe ${st.i+1} von ${L.length}</span><span>${esc(R[q.topic].t)}</span></div>
    <div class="prog"><i style="width:${st.i/L.length*100}%"></i></div>
-   <div class="prompt">${esc(q.p)}</div>${q.bild&&!ty.mitBild?`<div class="mapbox">${bild(q.bild,false)}</div>`:''}${q.html||''}${ty.html(q,ctx)}
-   <div class="fb" id="fb"></div>
+   <div class="prompt">${esc(q.p)}</div>${q.hoer?hoerHtml(q):''}${q.bild&&!ty.mitBild?`<div class="mapbox">${bild(q.bild,false)}</div>`:''}${q.html||''}${ty.html(q,ctx)}
+   <div class="fb" id="fb"></div>${q.hoer&&kannSprechen()?`<details id="hoertext" hidden><summary>Hörtext zum Mitlesen</summary><p class="ex">${esc(q.hoer)}</p></details>`:''}
    <div class="acts"><button class="btn ghost" id="tip">Tipp</button><button class="btn" id="next" hidden>Weiter</button><button class="btn ghost" id="show" hidden>Lösung zeigen</button><button class="btn ghost" id="quit">Zurück zu den Übungen</button></div>
    ${R[q.topic].x?`<details><summary>Regel: ${esc(R[q.topic].t)}</summary><p>${esc(R[q.topic].x)}</p></details>`:''}`;
     const tip=$('#tip');if(!q.hint)tip.hidden=true;
@@ -328,8 +367,9 @@ function app(D){
       }
       save();
     };
-    function end(){$('#next').hidden=false;$('#tip').hidden=true;$('#show').hidden=true;$('#next').focus()}
+    function end(){const ht=$('#hoertext',box);if(ht)ht.hidden=false;$('#next').hidden=false;$('#tip').hidden=true;$('#show').hidden=true;$('#next').focus()}
     ty.bind(q,ctx);
+    if(q.hoer)hoerBind(q,box);
     if(r.done){fb(r.ok?'good':'warn','Schon erledigt',q.why||solution(q));end()}
   }
   function fb(kind,h,t){const f=$('#fb');f.className='fb show '+kind;f.innerHTML='<h3></h3><p></p>';f.querySelector('h3').textContent=h;f.querySelector('p').textContent=t}

@@ -11,6 +11,7 @@ app/lernhilfe.js             gemeinsames Programm für ALLE Lernhilfen
 app/app.css                  Aussehen der App
 app/druck.css                Aussehen von Übungszettel und Lösungsblatt
 _vorlage/                    Vorlage für eine neue Lernhilfe (wird nicht veröffentlicht)
+englisch-wales/               Englisch Klasse 7 (Blue Line 3, Unit 2)
 erdkunde-orientierung/
   inhalt.js                  der gesamte Inhalt dieser Lernhilfe
   index.html                 App            ┐
@@ -48,12 +49,14 @@ mit Schrägstrich zeigt (`href="ordner/"`). Neue Dateinamen in einer Lernhilfe i
 | `tippen` | Feld in einem Bild antippen | `a`, `bild`; das Bild markiert Felder mit `data-code` |
 | `zahl` | Ergebnis eintippen (Mathe) | `a` (oder Liste), `e` {'falsches Ergebnis': Fehlertyp}, `einheit` |
 | `word` | Fachbegriff schreiben (Tippfehler erlaubt) | `accept` Liste, `e` {Wortteil: Erklärung} |
-| `gap` | Lückentext | `parts`, `slots` (je Lücke erlaubte Wörter), `anyOrder` |
+| `gap` | Lückentext | `parts`, `slots` (je Lücke erlaubte Wörter), `anyOrder`, `falsch` {'falsches wort': 'Erklärung' oder ['Erklärung','fehlertyp']} |
 | `text` | Satz schreiben, Schlüsselwort-Prüfung | `groups` [{k:[Wörter], h:Hinweis}] oder `items` + `need`, `model` |
 | `tf` | Richtig/Falsch | `s` [{t, a:'R'/'F', fix}] |
 
 Für alle: `topic` (Thema-id), `p` Frage, `hint` Tipp, `why` Erklärung, `round:2` für Runde 2,
 `bild` zeigt ein Bild aus `bilder` über der Aufgabe, `err` {Fehlertyp: Erklärung nur für diese Aufgabe}.
+`hoer:'englischer Text'` (jede Aufgabe): Knöpfe „Anhören“/„Langsam“, das Gerät liest vor (Sprache `lang`, Standard en-GB); nach der Lösung erscheint der Hörtext zum Mitlesen.
+`exakt:true` (ganze Lernhilfe oder einzelne Aufgabe, z. B. Englisch): bei `word` und `gap` muss die Schreibweise stimmen; fast richtig ergibt den Hinweis „Achte auf die Schreibweise“ (Fehlertyp `schreib`).
 Runde 1: beliebig viele Versuche (ab dem 3. Fehler „Lösung zeigen“). Runde 2: zwei Versuche (`versuche` ändert das).
 
 **Neuer Typ** (z. B. Vokabeln mit Bild): in `app/lernhilfe.js` mit `typ('name',{html, bind, pruefe, …})`
