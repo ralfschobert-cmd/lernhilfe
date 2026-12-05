@@ -6,7 +6,11 @@
 <meta name="robots" content="noindex, nofollow">
 <title>Lernhilfen</title>
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1c2b);--ink:light-dark(#13233a,#e9f0f7);--mute:light-dark(#55657a,#9fb0c4);--card:light-dark(#f3f7fb,#16263a);--blue:light-dark(#1d5fa8,#6aa8ec);--deep:#123d6e;--acc:#f08a24}
+:root{--ld0:#ffffff;--ld1:#13233a;--ld2:#55657a;--ld3:#f3f7fb;--ld4:#1d5fa8}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--ld0:#0f1c2b;--ld1:#e9f0f7;--ld2:#9fb0c4;--ld3:#16263a;--ld4:#6aa8ec}}
+:root[data-theme=dark]{--ld0:#0f1c2b;--ld1:#e9f0f7;--ld2:#9fb0c4;--ld3:#16263a;--ld4:#6aa8ec}
+
+:root{color-scheme:light dark;--bg:var(--ld0);--ink:var(--ld1);--mute:var(--ld2);--card:var(--ld3);--blue:var(--ld4);--deep:#123d6e;--acc:#f08a24}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
 header{background:var(--deep);color:#fff;padding:clamp(28px,5vw,56px) max(5vw,16px)}

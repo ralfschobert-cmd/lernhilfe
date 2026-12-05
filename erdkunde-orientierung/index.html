@@ -6,12 +6,16 @@
 <meta name="robots" content="noindex, nofollow">
 <title>Lernhilfe Erdkunde</title>
 <style>
+:root{--ld0:#ffffff;--ld1:#13233a;--ld2:#55657a;--ld3:#d9e2ec;--ld4:#f3f7fb;--ld5:#1d5fa8;--ld6:#3f8f5a;--ld7:#2e7d4a;--ld8:#e6f4ea;--ld9:#b8442f;--ld10:#fbeae6;--ld11:#fbfaf3;--ld12:#8aa0b8;--ld13:#8ec5ee;--ld14:#5fa86f;--ld15:#a7d69a;--ld16:#9a8f80;--ld17:#c8574a}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--ld0:#0f1c2b;--ld1:#e9f0f7;--ld2:#9fb0c4;--ld3:#2a3c52;--ld4:#16263a;--ld5:#6aa8ec;--ld6:#6cc28a;--ld7:#6cc28a;--ld8:#173826;--ld9:#f08f7a;--ld10:#3a1f1a;--ld11:#1b2b20;--ld12:#4b6480;--ld13:#2f6aa0;--ld14:#3f7d50;--ld15:#386b3a;--ld16:#8a7f70;--ld17:#d97a6d}}
+:root[data-theme=dark]{--ld0:#0f1c2b;--ld1:#e9f0f7;--ld2:#9fb0c4;--ld3:#2a3c52;--ld4:#16263a;--ld5:#6aa8ec;--ld6:#6cc28a;--ld7:#6cc28a;--ld8:#173826;--ld9:#f08f7a;--ld10:#3a1f1a;--ld11:#1b2b20;--ld12:#4b6480;--ld13:#2f6aa0;--ld14:#3f7d50;--ld15:#386b3a;--ld16:#8a7f70;--ld17:#d97a6d}
+
 /* VOICE: freundlich, klar, ermutigend – für ein Kind der 5. Klasse
    IDEA: Schulatlas – Gitternetz, Kompassrose, Legende
    PICTURE: die Beispielkarte mit Planquadraten ist das Übungsfeld
    COLOUR and TYPE: Wasserblau dominant, Atlasgrün als Stütze, Signalorange als Akzent; Fredoka + Nunito
    LAYOUT: Kopfband, drei Reiter (Lernzettel, Üben, Auswertung), eine ruhige Spalte */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1c2b);--ink:light-dark(#13233a,#e9f0f7);--mute:light-dark(#55657a,#9fb0c4);--line:light-dark(#d9e2ec,#2a3c52);--card:light-dark(#f3f7fb,#16263a);--blue:light-dark(#1d5fa8,#6aa8ec);--deep:#123d6e;--green:light-dark(#3f8f5a,#6cc28a);--acc:#f08a24;--ok:light-dark(#2e7d4a,#6cc28a);--okbg:light-dark(#e6f4ea,#173826);--bad:light-dark(#b8442f,#f08f7a);--badbg:light-dark(#fbeae6,#3a1f1a)}
+:root{color-scheme:light dark;--bg:var(--ld0);--ink:var(--ld1);--mute:var(--ld2);--line:var(--ld3);--card:var(--ld4);--blue:var(--ld5);--deep:#123d6e;--green:var(--ld6);--acc:#f08a24;--ok:var(--ld7);--okbg:var(--ld8);--bad:var(--ld9);--badbg:var(--ld10)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;overflow-x:clip}
@@ -49,10 +53,10 @@ nav a[aria-current=page]{background:var(--blue);color:#fff}
 table{border-collapse:collapse;width:100%;font-size:15px;background:var(--bg);border-radius:10px}
 th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--blue)}
 .mapbox{max-width:420px;margin:12px auto}.mapbox svg{width:100%;height:auto;display:block}
-.m-land{fill:light-dark(#fbfaf3,#1b2b20)}.m-grid{stroke:light-dark(#8aa0b8,#4b6480);stroke-width:1;fill:none}
+.m-land{fill:var(--ld11)}.m-grid{stroke:var(--ld12);stroke-width:1;fill:none}
 .m-lab{font:600 15px ui-rounded,system-ui,sans-serif;fill:var(--ink)}.m-txt{font:700 11px Nunito,sans-serif;fill:var(--ink)}
-.m-water{fill:light-dark(#8ec5ee,#2f6aa0)}.m-wood{fill:light-dark(#5fa86f,#3f7d50)}.m-field{fill:light-dark(#a7d69a,#386b3a)}
-.m-road{stroke:light-dark(#9a8f80,#8a7f70);stroke-width:7;fill:none;stroke-linecap:round}.m-bld{fill:light-dark(#c8574a,#d97a6d)}
+.m-water{fill:var(--ld13)}.m-wood{fill:var(--ld14)}.m-field{fill:var(--ld15)}
+.m-road{stroke:var(--ld16);stroke-width:7;fill:none;stroke-linecap:round}.m-bld{fill:var(--ld17)}
 .m-rail{stroke:var(--ink);stroke-width:2;stroke-dasharray:6 4}
 .cell{fill:transparent;cursor:pointer}.cell:hover{fill:rgba(240,138,36,.18)}.cell.sel{fill:rgba(240,138,36,.45)}
 .words,.views{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px;margin:10px 0}
@@ -61,7 +65,7 @@ th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);verti
 </style>
 <main class="band"><div class="wrap">
 
-<section id="v-lernen" hidden>
+<section id="v-lernen">
 <p class="small">Passend zu eurem Buch (Terra, Kapitel 1 „Sich orientieren“, S. 10–15) und dem Heft. Die Karte unten ist eine ausgedachte Übungskarte.</p>
 
 <div class="card" id="r-weg">
@@ -159,6 +163,9 @@ textarea{width:100%;min-height:180px;font:14px/1.45 ui-monospace,Menlo,monospace
 <section id="v-auswertung" hidden><div id="eval"></div></section>
 </div></main>
 
+<script>
+window.onerror=function(m,u,l,c){var d=document.createElement("div");d.style.cssText="background:#fbeae6;color:#7a1d10;padding:12px;margin:12px;border-radius:10px;font:14px system-ui";d.textContent="Fehler: "+m+" (Zeile "+l+")";document.body.insertBefore(d,document.body.firstChild)};
+</script>
 <script>
 {
 const $=s=>document.querySelector(s);
