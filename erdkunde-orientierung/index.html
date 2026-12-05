@@ -14,7 +14,7 @@
    IDEA: Schulatlas – Gitternetz, Kompassrose, Legende
    PICTURE: die Beispielkarte mit Planquadraten ist das Übungsfeld
    COLOUR and TYPE: Wasserblau dominant, Atlasgrün als Stütze, Signalorange als Akzent; Fredoka + Nunito
-   LAYOUT: Kopfband, drei Reiter (Lernzettel, Üben, Auswertung), eine ruhige Spalte */
+   LAYOUT: Kopfband, drei Reiter (Lernzettel, Übungen, Auswertung); Reiter „Übungen“ und „Zurück zu den Übungen“ führen immer zur Übersicht, Fortschritt bleibt (Weitermachen), eine ruhige Spalte */
 :root{color-scheme:light dark;--bg:var(--ld0);--ink:var(--ld1);--mute:var(--ld2);--line:var(--ld3);--card:var(--ld4);--blue:var(--ld5);--deep:#123d6e;--green:var(--ld6);--acc:#f08a24;--ok:var(--ld7);--okbg:var(--ld8);--bad:var(--ld9);--badbg:var(--ld10)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -42,7 +42,7 @@ nav a[aria-current=page]{background:var(--blue);color:#fff}
   <div><h1>Erdkunde: Orientierung</h1><p>Klassenarbeit am Freitag, 11.12. · Schulweg · Luftbild und Karte · Stadtplan und Planquadrate</p></div>
   <div class="who"><label for="name">Wer übt?</label><input id="name" autocomplete="off" placeholder="Dein Name"></div>
 </div></header>
-<nav><div class="wrap"><a href="#lernen">Lernzettel</a><a href="#ueben">Üben</a><a href="#auswertung">Auswertung</a></div></nav>
+<nav><div class="wrap"><a href="#lernen">Lernzettel</a><a href="#ueben">Übungen</a><a href="#auswertung">Auswertung</a></div></nav>
 
 <style>
 .card{background:var(--card);border-radius:18px;padding:clamp(18px,3vw,28px);margin:0 0 22px}
@@ -318,13 +318,15 @@ const ids=()=>Q.map((q,k)=>k).filter(k=>SETS[st.set||'alle'].f(Q[k]));
 
 function picker(box){
   const grp=r=>`<h3>${RN[r]}</h3><p class="small">${r===1?'Antworten antippen oder kurz eintippen.':'Ganze Antworten und Sätze selbst schreiben, wie in der Klassenarbeit.'}</p><div class="opts">${Object.entries(SETS).filter(([k,s])=>s.r===r).map(([k,s])=>`<button class="opt" data-set="${k}"><b>${esc(s.t)}</b> · ${Q.filter(s.f).length} Aufgaben</button>`).join('')}</div>`;
-  box.innerHTML=`<div class="card"><h2>Was möchtest du üben?</h2><p>Bei jeder Aufgabe hast du zwei Versuche. Wenn du nicht weiterweißt, tipp auf „Tipp“. Tipp: Erst Runde 1, dann Runde 2.</p>${grp(1)}${grp(2)}
+  const L=st.set?ids():[],todo=st.set&&st.i<L.length&&(st.i>0||Object.keys(st.res).length>0);
+  box.innerHTML=`${todo?`<div class="card"><h2>Weitermachen?</h2><p>Du warst bei <b>${esc(RN[SETS[st.set].r]+' – '+SETS[st.set].t)}</b>, Aufgabe ${st.i+1} von ${L.length}.</p><div class="acts"><button class="btn" id="resume">Weitermachen</button></div><p class="small">Wenn du unten eine neue Übung wählst, fängst du von vorne an.</p></div>`:''}<div class="card"><h2>Was möchtest du üben?</h2><p>In Runde 1 probierst du so lange, bis es stimmt. In Runde 2 hast du zwei Versuche. Wenn du nicht weiterweißt, tipp auf „Tipp“. Tipp: Erst Runde 1, dann Runde 2.</p>${grp(1)}${grp(2)}
   <h3>Zum Ausdrucken</h3><p class="small">Die Arbeit schreibst du mit der Hand. Übe das auch!</p><div class="acts"><a class="btn" href="uebungszettel.html" style="text-decoration:none">Übungszettel</a><a class="btn ghost" href="loesungen.html" style="text-decoration:none">Lösungen</a></div></div>`;
-  box.querySelectorAll('[data-set]').forEach(b=>b.onclick=()=>{st={set:b.dataset.set,i:0,res:{}};save();renderQuiz()});
+  box.querySelectorAll('[data-set]').forEach(b=>b.onclick=()=>{st={set:b.dataset.set,i:0,res:{}};save();renderQuiz();scrollTo({top:0})});
+  if(todo)$('#resume').onclick=()=>{st.pick=false;save();renderQuiz();scrollTo({top:0})};
 }
 function renderQuiz(){
   const box=$('#quiz');
-  if(!st.set)return picker(box);
+  if(!st.set||st.pick)return picker(box);
   const L=ids();
   if(st.i>=L.length){box.innerHTML=`<div class="card"><h2>Geschafft!</h2><p>Du hast alle ${L.length} Aufgaben bearbeitet.</p><div class="acts"><a class="btn" href="#auswertung" style="text-decoration:none">Zur Auswertung</a><button class="btn ghost" id="restart">Neue Übung</button></div></div>`;$('#restart').onclick=restart;return}
   const qi=L[st.i],q=Q[qi],r=st.res[qi]||{tries:0,answers:[],errs:[]};
@@ -342,11 +344,12 @@ function renderQuiz(){
    <div class="prog"><i style="width:${st.i/L.length*100}%"></i></div>
    <div class="prompt">${esc(q.p)}</div>${q.map&&q.type!=='grid'?`<div class="mapbox">${mapSVG(false)}</div>`:''}${body}
    <div class="fb" id="fb"></div>
-   <div class="acts"><button class="btn ghost" id="tip">Tipp</button><button class="btn" id="next" hidden>Weiter</button><button class="btn ghost" id="quit">Andere Übung wählen</button></div>
+   <div class="acts"><button class="btn ghost" id="tip">Tipp</button><button class="btn" id="next" hidden>Weiter</button><button class="btn ghost" id="show" hidden>Lösung zeigen</button><button class="btn ghost" id="quit">Zurück zu den Übungen</button></div>
    <details><summary>Regel: ${esc(R[q.topic].t)}</summary><p>${esc(R[q.topic].x)}</p></details>`;
   $('#tip').onclick=()=>{r.help=true;st.res[qi]=r;save();fb('warn','Tipp',q.hint)};
   $('#next').onclick=()=>{st.i++;save();renderQuiz();scrollTo({top:0})};
-  $('#quit').onclick=restart;
+  $('#show').onclick=()=>{if(r.done)return;r.done=true;r.ok=false;r.shown=true;st.res[qi]=r;save();fb('warn','So geht’s',(q.type==='text'?'Musterlösung: ':'Lösung: ')+solution(q)+(q.why&&q.why!==solution(q)?' '+q.why:''));end()};
+  $('#quit').onclick=()=>{toPicker();renderQuiz();scrollTo({top:0})};
   const submit=(ans,el)=>{
     if(r.done)return;
     r.tries++;r.answers.push(label(q,ans));st.res[qi]=r;
@@ -356,12 +359,13 @@ function renderQuiz(){
       if(c.err)r.errs.push(c.err);
       el&&el.classList.add('wrong');
       const msg=c.msg||(c.err&&((q.err&&q.err[c.err])||DEF[c.err]))||'';
-      if(r.tries<2)fb('warn','Noch nicht ganz',(msg||q.hint)+' Versuch es noch einmal.');
+      if(rd(q)===1){fb('warn','Noch nicht ganz',(msg||q.hint)+(msg&&r.tries>=2?' Tipp: '+q.hint:'')+' Versuch es noch einmal.');if(r.tries>=3)$('#show').hidden=false}
+      else if(r.tries<2)fb('warn','Noch nicht ganz',(msg||q.hint)+' Versuch es noch einmal.');
       else{r.done=true;r.ok=false;fb('warn','So geht’s',(msg&&q.type!=='tf'?msg+' ':'')+(q.type==='text'?'Musterlösung: ':'Lösung: ')+solution(q)+(q.why?' '+q.why:'')+(q.type==='text'?' Vergleiche mit deiner Antwort.':''));end()}
     }
     save();
   };
-  function end(){$('#next').hidden=false;$('#tip').hidden=true;$('#next').focus()}
+  function end(){$('#next').hidden=false;$('#tip').hidden=true;$('#show').hidden=true;$('#next').focus()}
   box.querySelectorAll('.opts .opt,.compass button').forEach(b=>b.onclick=()=>{const v=q.type==='mc'?+b.dataset.v:b.dataset.v;if(!r.done&&!b.classList.contains('wrong'))submit(v,b)});
   if(q.type==='word'||q.type==='text'){const i=$('#ans');$('#go').onclick=()=>{if(i.value.trim())submit(i.value,null)};if(q.type==='word')i.onkeydown=e=>{if(e.key==='Enter'&&i.value.trim())submit(i.value,null)}}
   if(q.type==='gap'){$('#go').onclick=()=>{const v=[...box.querySelectorAll('.gin')].map(x=>x.value.trim());if(v.some(x=>!x)){fb('warn','Noch nicht fertig','Füll alle Lücken aus.');return}submit(v,null)}}
@@ -380,13 +384,14 @@ function renderQuiz(){
 }
 function fb(kind,h,t){const f=$('#fb');f.className='fb show '+kind;f.innerHTML='<h3></h3><p></p>';f.querySelector('h3').textContent=h;f.querySelector('p').textContent=t}
 function restart(){st={set:null,i:0,res:{}};save();renderQuiz()}
+function toPicker(){if(st.set){st.pick=true;save()}}
 
 function summaryText(){
   const nm=nameIn.value.trim()||'(ohne Name)',d=new Date();
   const ds=d.toLocaleDateString('de-DE')+' '+d.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
   const L=ids(),done=L.map(k=>st.res[k]).filter(r=>r&&r.done),ok=done.filter(r=>r.ok).length,first=done.filter(r=>r.first).length;
   let t=`LERNHILFE-AUSWERTUNG\nKind: ${nm}\nFach: Erdkunde – Sich orientieren (Klassenarbeit 11.12.)\nÜbung: ${RN[SETS[st.set||'alle'].r]} – ${SETS[st.set||'alle'].t}\nDatum: ${ds}\nBearbeitet: ${done.length}/${L.length} · Richtig: ${ok} · davon im 1. Versuch: ${first}\n\n`;
-  L.forEach((k,n)=>{const q=Q[k],r=st.res[k];if(!r||!r.done)return;t+=`${n+1}. [${R[q.topic].t}] ${q.p}\n   ${r.ok?'RICHTIG':'FALSCH'} · Versuche: ${r.tries}${r.help?' · Tipp genutzt':''}\n   Antworten: ${r.answers.join(' | ')}\n${r.errs.length?'   Fehlertyp: '+[...new Set(r.errs)].map(e=>ERRNAME[e]||e).join(', ')+'\n':''}`});
+  L.forEach((k,n)=>{const q=Q[k],r=st.res[k];if(!r||!r.done)return;t+=`${n+1}. [${R[q.topic].t}] ${q.p}\n   ${r.ok?'RICHTIG':'FALSCH'} · Versuche: ${r.tries}${r.help?' · Tipp genutzt':''}${r.shown?' · Lösung angezeigt':''}\n   Antworten: ${r.answers.join(' | ')}\n${r.errs.length?'   Fehlertyp: '+[...new Set(r.errs)].map(e=>ERRNAME[e]||e).join(', ')+'\n':''}`});
   return t;
 }
 function renderEval(){
@@ -413,6 +418,11 @@ function route(){
   document.querySelectorAll('nav a').forEach(a=>{if(a.getAttribute('href')==='#'+v)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
   if(v==='ueben')renderQuiz();if(v==='auswertung')renderEval();
 }
+document.querySelectorAll('nav a').forEach(a=>a.addEventListener('click',()=>{
+  if(a.getAttribute('href')==='#ueben')toPicker();
+  if(location.hash===a.getAttribute('href'))route();
+  scrollTo({top:0});
+}));
 addEventListener('hashchange',route);route();
 })();
 </script>
