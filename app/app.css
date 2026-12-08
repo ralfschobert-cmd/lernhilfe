@@ -83,3 +83,10 @@ table.vergleich tbody th{color:var(--ink);font-weight:700}
 
 /* Hören (hoer:'Text' in einer Aufgabe) */
 .hoer{background:var(--bg);border:2px solid var(--blue);border-radius:14px;padding:10px 14px 14px;margin:0 0 14px}.hoer .acts{margin-top:4px}
+
+/* Runde 3: Vokabeltrainer (D.vokabeln) */
+.vmodus{font-size:14px;font-weight:800;color:var(--acc);margin:0 0 8px}
+.vwort{font:600 clamp(26px,7vw,36px)/1.2 ui-rounded,'SF Pro Rounded',system-ui,sans-serif;text-align:center;background:var(--bg);border:2px solid var(--line);border-radius:18px;padding:22px 14px;margin:0 0 16px;overflow-wrap:break-word}
+.vwort.en{color:var(--blue)}
+.vlaut{border:0;background:transparent;font-size:26px;vertical-align:middle;padding:0 4px;min-height:44px}
+.vweiter{background:var(--bg);border-left:5px solid var(--acc);border-radius:12px;padding:10px 14px;margin:8px 0 12px}.vweiter p{margin:.2em 0}

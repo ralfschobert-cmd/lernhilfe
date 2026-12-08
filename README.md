@@ -59,6 +59,17 @@ Für alle: `topic` (Thema-id), `p` Frage, `hint` Tipp, `why` Erklärung, `round:
 `exakt:true` (ganze Lernhilfe oder einzelne Aufgabe, z. B. Englisch): bei `word` und `gap` muss die Schreibweise stimmen; fast richtig ergibt den Hinweis „Achte auf die Schreibweise“ (Fehlertyp `schreib`).
 Runde 1: beliebig viele Versuche (ab dem 3. Fehler „Lösung zeigen“). Runde 2: zwei Versuche (`versuche` ändert das).
 
+## Runde 3: Vokabeltrainer
+
+Steht in `inhalt.js` eine Liste `vokabeln:[{en, de, s}]`, erscheint unter „Übungen“ automatisch Runde 3.
+Jede Vokabel kommt dran, zufällig gemischt als Deutsch → Englisch antippen, Englisch → Deutsch antippen
+oder auf Englisch schreiben (genaue Rechtschreibung, bei „fast richtig“ ein zweiter Versuch). Falsche Wörter
+kommen 4–6 Karten später noch einmal, bis alles sitzt. Am Ende: Auswertung mit Kopieren-Knopf und
+„Nur die schweren Wörter üben“. Eigener Speicher (`speicher` + `-vok`), Runde 1 und 2 bleiben unberührt.
+Felder: `s` Seite, `a` weitere richtige Schreibweisen, `verw` Verwechsler als falsche Antwortmöglichkeit,
+`e` {falsches Wort/Wortteil: Erklärung}, `tipp` Merkhilfe, `nurTippen:true` (nie schreiben).
+`vokabelTeile:[{id, titel, seiten:['180']}]` ergibt zusätzliche Auswahl nach Seiten. Beispiel: `englisch-wales/inhalt.js`.
+
 **Neuer Typ** (z. B. Vokabeln mit Bild): in `app/lernhilfe.js` mit `typ('name',{html, bind, pruefe, …})`
 ergänzen; die vorhandenen Typen dort zeigen das Muster. Ein Typ nur für eine Lernhilfe kann auch in deren
 `inhalt.js` stehen: `Lernhilfe.typ('name',{...})` vor `Lernhilfe.inhalt(...)`.

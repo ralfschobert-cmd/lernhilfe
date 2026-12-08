@@ -242,6 +242,12 @@ function pruefeDaten(D){
     if(q.bild&&!(D.bilder&&D.bilder[q.bild]))p.push(wo+'Bild "'+q.bild+'" fehlt unter bilder');
     if(q.type==='mc'&&!(q.o&&q.o[q.a]!=null))p.push(wo+'richtige Antwort a fehlt');
   });
+  const doppelt={};
+  (D.vokabeln||[]).forEach((v,k)=>{
+    if(!v.en||!v.de)p.push('Vokabel '+(k+1)+': en oder de fehlt');
+    else if(doppelt[v.en])p.push('Vokabel "'+v.en+'" steht doppelt');
+    doppelt[v.en]=1;
+  });
   if(p.length)zeigeFehler('Fehler in inhalt.js:\n'+p.join('\n'));
 }
 
@@ -281,6 +287,12 @@ function app(D){
     Z.themen.forEach(t=>{if(Q.some(q=>rd(q)===r&&q.topic===t.id))SETS[pre+t.id]={r,t:R[t.id].t,f:q=>rd(q)===r&&q.topic===t.id}});
   });
   const SPEICHER=D.speicher||('lh-'+(D.id||location.pathname));
+  /* Vokabeltrainer (Runde 3): Daten und eigener Speicher */
+  const V=D.vokabeln||[],VE={};V.forEach(v=>{VE[v.en]=v});
+  const VSETS=vSet();
+  let vs=null,vTimer=0;
+  try{vs=JSON.parse(store.get(SPEICHER+'-vok')||'null');if(vs&&(!vs.q||!vs.w||!vs.titel))vs=null}catch(e){vs=null}
+  const vsave=()=>store.set(SPEICHER+'-vok',JSON.stringify(vs));
 
   document.title=D.seitentitel||('Lernhilfe '+D.titel);
   document.body.insertAdjacentHTML('afterbegin',`
@@ -325,14 +337,16 @@ function app(D){
     const grp=r=>`<h3>${RN[r]}</h3><p class="small">${RTXT[r]}</p><div class="opts">${Object.keys(SETS).filter(k=>SETS[k].r===r).map(k=>`<button class="opt" data-set="${k}"><b>${esc(SETS[k].t)}</b> · ${Q.filter(SETS[k].f).length} Aufgabe${Q.filter(SETS[k].f).length===1?'':'n'}</button>`).join('')}</div>`;
     const L=st.set?ids():[],todo=st.set&&st.i<L.length&&(st.i>0||Object.keys(st.res).length>0);
     const runden=[1,2].filter(r=>Object.keys(SETS).some(k=>SETS[k].r===r));
-    box.innerHTML=`${todo?`<div class="card"><h2>Weitermachen?</h2><p>Du warst bei <b>${esc(RN[aktSatz().r]+' – '+aktSatz().t)}</b>, Aufgabe ${st.i+1} von ${L.length}.</p><div class="acts"><button class="btn" id="resume">Weitermachen</button></div><p class="small">Wenn du unten eine neue Übung wählst, fängst du von vorne an.</p></div>`:''}<div class="card"><h2>Was möchtest du üben?</h2><p>${runden.length>1?'In Runde 1 probierst du so lange, bis es stimmt. In Runde 2 hast du zwei Versuche. ':''}Wenn du nicht weiterweißt, tipp auf „Tipp“.${runden.length>1?' Tipp: Erst Runde 1, dann Runde 2.':''}</p>${runden.map(grp).join('')}
+    box.innerHTML=`${todo?`<div class="card"><h2>Weitermachen?</h2><p>Du warst bei <b>${esc(RN[aktSatz().r]+' – '+aktSatz().t)}</b>, Aufgabe ${st.i+1} von ${L.length}.</p><div class="acts"><button class="btn" id="resume">Weitermachen</button></div><p class="small">Wenn du unten eine neue Übung wählst, fängst du von vorne an.</p></div>`:''}<div class="card"><h2>Was möchtest du üben?</h2><p>${runden.length>1?'In Runde 1 probierst du so lange, bis es stimmt. In Runde 2 hast du zwei Versuche. ':''}Wenn du nicht weiterweißt, tipp auf „Tipp“.${runden.length>1?' Tipp: Erst Runde 1, dann Runde 2.':''}</p>${runden.map(grp).join('')}${vokPicker()}
   ${D.druck?`<h3>Zum Ausdrucken</h3><p class="small">Die Arbeit schreibst du mit der Hand. Übe das auch!</p><div class="acts"><a class="btn" href="uebungszettel.html" style="text-decoration:none">Übungszettel</a><a class="btn ghost" href="loesungen.html" style="text-decoration:none">Lösungen</a></div>`:''}</div>`;
     $$('[data-set]',box).forEach(b=>b.onclick=()=>{st={set:b.dataset.set,i:0,res:{}};save();renderQuiz();scrollTo({top:0})});
+    vokPickerBind(box);
     if(todo)$('#resume').onclick=()=>{st.pick=false;save();renderQuiz();scrollTo({top:0})};
   }
 
   function renderQuiz(){
     const box=$('#quiz');
+    if(vs&&vs.aktiv&&V.length)return vokRender(box);
     if(!st.set||st.pick)return picker(box);
     const L=ids();
     if(st.i>=L.length){box.innerHTML=`<div class="card"><h2>Geschafft!</h2><p>Du hast alle ${L.length} Aufgaben bearbeitet.</p><div class="acts"><a class="btn" href="#auswertung" style="text-decoration:none">Zur Auswertung</a><button class="btn ghost" id="restart">Neue Übung</button></div></div>`;$('#restart').onclick=restart;return}
@@ -374,7 +388,173 @@ function app(D){
   }
   function fb(kind,h,t){const f=$('#fb');f.className='fb show '+kind;f.innerHTML='<h3></h3><p></p>';f.querySelector('h3').textContent=h;f.querySelector('p').textContent=t}
   function restart(){st={set:null,i:0,res:{}};save();renderQuiz()}
-  function toPicker(){if(st.set){st.pick=true;save()}}
+  function toPicker(){if(st.set){st.pick=true;save()}if(vs&&vs.aktiv){vs.aktiv=false;vsave()}clearTimeout(vTimer)}
+
+  /* =================== Runde 3: Vokabeltrainer ===================
+     Daten: D.vokabeln = [{en, de, s (Seite), a (weitere richtige Schreibweisen), verw (Verwechsel-Wörter),
+     e {falscher Wortteil: Erklärung}, tipp, nurTippen}], optional D.vokabelTeile = [{id, titel, seiten:[...]}].
+     Jede Vokabel kommt dran, in zufälliger Form: Deutsch → Englisch antippen, Englisch → Deutsch antippen
+     oder auf Englisch schreiben. Was falsch war, kommt ein paar Karten später noch einmal, bis alles sitzt.
+     Fortschritt in eigenem Speicher (SPEICHER + '-vok'), die Runden 1 und 2 bleiben unberührt. */
+  function vSet(){
+    const s={};if(!V.length)return s;
+    s.alle={t:'Alle Vokabeln',f:()=>true};
+    (D.vokabelTeile||[]).forEach(t=>{s[t.id]={t:t.titel,f:v=>t.seiten.indexOf(String(v.s))>=0}});
+    return s;
+  }
+  function mischen(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1)),x=a[i];a[i]=a[j];a[j]=x}return a}
+  const vBasis=v=>v.en.replace(/\s*\([^)]*\)/g,'').trim();
+  const vAccept=v=>{const b=vBasis(v),l=[b];if(b.indexOf('to ')===0)l.push(b.slice(3));return l.concat(v.a||[])};
+  const vSprech=v=>v.en.replace(/[()]/g,',');
+  const vWoerter=v=>v.de.replace(/\([^)]*\)/g,'').split(/[,;]/).map(x=>norm(x).replace(/[^a-z ]/g,'').trim()).filter(Boolean);
+  function vStarten(setKey,nur){
+    let liste=V.filter(v=>nur?nur.indexOf(v.en)>=0:VSETS[setKey].f(v));
+    mischen(liste);
+    const modi=mischen(liste.map((v,i)=>['de','en','sch'][i%3]));
+    vs={set:setKey,titel:nur?'Schwierige Wörter':VSETS[setKey].t,aktiv:true,pos:0,w:{},
+      q:liste.map((v,i)=>({e:v.en,m:v.nurTippen&&modi[i]==='sch'?(i%2?'de':'en'):modi[i]}))};
+    vsave();
+  }
+  function vNochmal(it,v,falschGeschrieben){
+    /* falsch → kommt 3–5 Karten später wieder; geschrieben bleibt geschrieben, sonst andere Form */
+    let m=it.m;
+    if(!falschGeschrieben){const andere=['de','en','sch'].filter(x=>x!==it.m&&!(x==='sch'&&v.nurTippen));m=andere[Math.floor(Math.random()*andere.length)]}
+    const stelle=Math.min(vs.q.length,vs.pos+4+Math.floor(Math.random()*3));
+    vs.q.splice(stelle,0,{e:v.en,m:m,nochmal:true});
+  }
+  function vOptionen(v,mode){
+    const meine=vWoerter(v),gleichS=x=>String(x.s)===String(v.s);
+    const passt=x=>x.en!==v.en&&vBasis(x)!==vBasis(v)&&!vWoerter(x).some(w=>meine.indexOf(w)>=0);
+    let pool=mischen(V.filter(x=>passt(x)&&gleichS(x)));
+    if(pool.length<3)pool=pool.concat(mischen(V.filter(x=>passt(x)&&!gleichS(x))));
+    const verw=mode==='de'&&v.verw&&v.verw.length?v.verw[Math.floor(Math.random()*v.verw.length)]:null;
+    const falsche=pool.map(x=>mode==='de'?x.en:x.de).filter((x,i,a)=>x!==verw&&a.indexOf(x)===i).slice(0,3);
+    if(verw)falsche[0]=verw;
+    return mischen([mode==='de'?v.en:v.de].concat(falsche));
+  }
+  function vZaehlen(){
+    const woerter=[];vs.q.forEach(it=>{if(woerter.indexOf(it.e)<0)woerter.push(it.e)});
+    const ok=woerter.filter(e=>vs.w[e]&&vs.w[e].ok).length;
+    const erst=woerter.filter(e=>vs.w[e]&&vs.w[e].ok&&!vs.w[e].f).length;
+    const schwer=woerter.filter(e=>vs.w[e]&&vs.w[e].f>0);
+    return{n:woerter.length,ok,erst,schwer};
+  }
+  const MODUS={de:'Deutsch → Englisch · antippen',en:'Englisch → Deutsch · antippen',sch:'Deutsch → Englisch · schreiben'};
+  function vokRender(box){
+    clearTimeout(vTimer);stopSprechen();
+    while(vs.pos<vs.q.length&&!VE[vs.q[vs.pos].e])vs.pos++;
+    if(vs.pos>=vs.q.length){vs.fertig=true;vsave();return vokFertig(box)}
+    const it=vs.q[vs.pos],v=VE[it.e],z=vZaehlen();
+    const w=vs.w[v.en]||{f:0,n:0,a:[]};
+    let fertig=false,fastVersuch=false,tipp=false;
+    const frage=it.m==='en'?v.en:v.de;
+    box.innerHTML=`<div class="qhead"><span>Vokabeltrainer · ${esc(vs.titel)}</span><span>${z.ok} von ${z.n} Wörtern sitzen</span></div>
+   <div class="prog"><i style="width:${z.n?z.ok/z.n*100:0}%"></i></div>
+   <p class="vmodus">${it.nochmal?'🔁 Noch einmal · ':''}${MODUS[it.m]}</p>
+   <div class="vwort${it.m==='en'?' en':''}">${esc(frage)}${it.m==='en'&&kannSprechen()?' <button class="vlaut" id="vlaut" aria-label="Anhören">🔊</button>':''}</div>
+   ${it.m==='sch'?`<div class="acts"><input class="ans wide" id="vans" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Englisches Wort"><button class="btn" id="vgo">Prüfen</button></div>`
+     :`<div class="opts">${vOptionen(v,it.m).map(o=>`<button class="opt" data-o="${esc(o)}">${esc(o)}</button>`).join('')}</div>`}
+   <div class="fb" id="fb"></div>
+   <div class="acts"><button class="btn ghost" id="vtipp"${it.m==='sch'?'':' hidden'}>Tipp</button><button class="btn" id="vweiter" hidden>Weiter</button><button class="btn ghost" id="vlaut2" hidden>🔊 Anhören</button><button class="btn ghost" id="quit">Zurück zu den Übungen</button></div>`;
+    const lautBtn=$('#vlaut',box);if(lautBtn)lautBtn.onclick=()=>sprich(vSprech(v));
+    $('#vlaut2',box).onclick=()=>sprich(vSprech(v));
+    $('#quit',box).onclick=()=>{toPicker();renderQuiz();scrollTo({top:0})};
+    const weiter=()=>{clearTimeout(vTimer);if(vs&&vs.aktiv){vokRender(box);scrollTo({top:0})}};
+    $('#vweiter',box).onclick=weiter;
+    const loesung=`${v.en} = ${v.de}`;
+    function ende(ok,gegeben,erklaerung){
+      fertig=true;
+      w.n++;
+      if(ok){w.ok=true;if(fastVersuch||tipp)w.f++}
+      else{w.f++;w.ok=false;if(gegeben&&w.a.length<4)w.a.push(gegeben);vNochmal(it,v,it.m==='sch')}
+      if(!ok||fastVersuch)w.m=(w.m||[]).concat(it.m==='sch'?'schreiben':'antippen').filter((x,i,a)=>a.indexOf(x)===i);
+      vs.w[v.en]=w;vs.pos++;vsave();
+      $('#vtipp',box).hidden=true;$('#vweiter',box).hidden=false;if(kannSprechen())$('#vlaut2',box).hidden=false;
+      if(ok){
+        fb('good',fastVersuch||tipp?'Jetzt stimmt’s!':'Richtig!',loesung+(v.tipp&&(fastVersuch||tipp)?' · '+v.tipp:''));
+        vTimer=setTimeout(weiter,fastVersuch||tipp?2200:1100);
+      }else fb('warn','Leider falsch',(erklaerung?erklaerung+' ':'')+'Richtig ist: '+loesung+'.'+(v.tipp?' '+v.tipp:'')+' Das Wort kommt gleich noch einmal.');
+      $('#vweiter',box).focus();
+    }
+    if(it.m==='sch'){
+      const inp=$('#vans',box);
+      const pruefen=()=>{
+        if(fertig){weiter();return}
+        const a=inp.value.trim();if(!a)return;
+        const acc=vAccept(v);
+        if(acc.some(x=>near(a,x,true)))return ende(true,a);
+        const t=norm(a);let erkl='';for(const k in (v.e||{}))if(t.indexOf(norm(k))>=0){erkl=v.e[k];break}
+        if(!fastVersuch&&!erkl&&acc.some(x=>near(a,x))){
+          fastVersuch=true;if(w.a.length<4)w.a.push(a);
+          fb('warn','Fast!','Achte genau auf die Schreibweise, Buchstabe für Buchstabe. Versuch es noch einmal.');
+          inp.select();return;
+        }
+        ende(false,a,erkl);
+      };
+      $('#vgo',box).onclick=pruefen;
+      inp.onkeydown=e=>{if(e.key==='Enter')pruefen()};
+      $('#vtipp',box).onclick=()=>{
+        tipp=true;const m=vBasis(v);
+        fb('warn','Tipp','Das Wort beginnt mit „'+m.slice(0,m.length>5?2:1)+'“ und hat '+m.replace(/[^A-Za-z]/g,'').length+' Buchstaben'+(m.indexOf(' ')>0?' (mehrere Wörter)':'')+'.');
+        inp.focus();
+      };
+      try{inp.focus()}catch(e){}
+    }else{
+      const richtig=it.m==='de'?v.en:v.de;
+      $$('.opts .opt',box).forEach(b=>b.onclick=()=>{
+        if(fertig){return}
+        const o=b.getAttribute('data-o');
+        if(o===richtig){b.classList.add('right');ende(true,o)}
+        else{
+          b.classList.add('wrong');
+          $$('.opts .opt',box).forEach(x=>{if(x.getAttribute('data-o')===richtig)x.classList.add('right')});
+          const verw=v.verw&&v.verw.indexOf(o)>=0;
+          ende(false,o,verw&&v.e&&v.e[o]?v.e[o]:'');
+        }
+      });
+    }
+  }
+  function vokText(){
+    const nm=nameIn.value.trim()||'(ohne Name)',d=new Date(),z=vZaehlen();
+    const ds=d.toLocaleDateString('de-DE')+' '+d.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
+    let t=`LERNHILFE-AUSWERTUNG\nKind: ${nm}\nFach: ${D.auswertung||D.titel}\nÜbung: Runde 3: Vokabeltrainer – ${vs.titel}\nDatum: ${ds}\nWörter: ${z.n} · sitzen: ${z.ok} · gleich beim 1. Mal richtig: ${z.erst} · mit Fehlern: ${z.schwer.length}\nKarten insgesamt: ${Math.min(vs.pos,vs.q.length)} von ${vs.q.length}\n`;
+    if(z.schwer.length){t+='\nSchwierige Wörter:\n';z.schwer.forEach(e=>{const v=VE[e],w=vs.w[e];if(!v)return;t+=`- ${v.en} = ${v.de} · ${w.f}× falsch${w.m?' ('+w.m.join(', ')+')':''}${w.a&&w.a.length?' · Antworten: '+w.a.join(' | '):''}${w.ok?'':' · noch nicht richtig'}\n`})}
+    return t;
+  }
+  function kopierBox(box,ta,btn,msg){
+    ta.value=vokText();
+    btn.onclick=()=>{
+      const fallback=()=>{ta.focus();ta.select();msg.textContent='Der Text ist markiert. Jetzt lange drücken und „Kopieren“ wählen.'};
+      try{navigator.clipboard.writeText(ta.value).then(()=>{msg.textContent='Kopiert!'},fallback)}catch(e){fallback()}
+    };
+  }
+  function vokKarte(titel){
+    const z=vZaehlen();
+    return `<div class="card"><h2>${titel}</h2><p class="small">Runde 3: Vokabeltrainer – ${esc(vs.titel)}</p>
+   <div class="stats"><div class="stat"><b>${z.ok}/${z.n}</b>Wörter sitzen</div><div class="stat"><b>${z.erst}</b>gleich beim 1. Mal richtig</div><div class="stat"><b>${z.schwer.length}</b>Wörter mit Fehlern</div></div>
+   ${z.schwer.length?`<h3>Diese Wörter waren schwer</h3><div class="rows">${z.schwer.map(e=>{const v=VE[e];return v?`<div class="row"><span class="m no">${vs.w[e].f}×</span><span><b>${esc(v.en)}</b> = ${esc(v.de)}</span><span class="small">${vs.w[e].ok?'sitzt jetzt':'noch üben'}</span></div>`:''}).join('')}</div>`:'<p><b>Super, alle Wörter gleich beim ersten Mal richtig!</b></p>'}
+   <h3>Ergebnis für ${esc(D.empfaenger||'Papa')}</h3><p class="small">Auf „Kopieren“ tippen und den Text an ${esc(D.empfaenger||'Papa')} schicken.</p>
+   <textarea class="vsum" readonly></textarea><div class="acts"><button class="btn vcopy">Kopieren</button></div><p class="small vmsg"></p></div>`;
+  }
+  function vokFertig(box){
+    const z=vZaehlen();
+    box.innerHTML=vokKarte('Geschafft! 🎉')+`<div class="card"><h3>Wie geht’s weiter?</h3><div class="acts">${z.schwer.length?'<button class="btn" id="vschwer">Nur die schweren Wörter üben</button>':''}<button class="btn${z.schwer.length?' ghost':''}" id="valle">Noch einmal alle</button><button class="btn ghost" id="quit">Zurück zu den Übungen</button></div></div>`;
+    kopierBox(box,$('.vsum',box),$('.vcopy',box),$('.vmsg',box));
+    const s=$('#vschwer',box);if(s)s.onclick=()=>{vStarten(vs.set,z.schwer);vokRender(box);scrollTo({top:0})};
+    $('#valle',box).onclick=()=>{vStarten(VSETS[vs.set]?vs.set:'alle');vokRender(box);scrollTo({top:0})};
+    $('#quit',box).onclick=()=>{toPicker();renderQuiz();scrollTo({top:0})};
+  }
+  function vokPicker(){
+    if(!V.length)return '';
+    const offen=vs&&!vs.fertig&&vs.pos>0&&vs.pos<vs.q.length;
+    return `<h3>Runde 3: Vokabeltrainer</h3><p class="small">Alle Vokabeln gemischt, wie bei Anton: mal Deutsch → Englisch antippen, mal Englisch → Deutsch, mal selbst schreiben. Was falsch war, kommt noch einmal dran, bis jedes Wort sitzt.</p>
+   ${offen?`<div class="vweiter"><p>Du hast schon <b>${vZaehlen().ok} von ${vZaehlen().n}</b> Wörtern geschafft (${esc(vs.titel)}).</p><div class="acts"><button class="btn" id="vresume">Vokabeltrainer weitermachen</button></div></div>`:''}
+   <div class="opts">${Object.keys(VSETS).map(k=>{const n=V.filter(VSETS[k].f).length;return `<button class="opt" data-vok="${k}"><b>${esc(VSETS[k].t)}</b> · ${n} Wörter</button>`}).join('')}</div>`;
+  }
+  function vokPickerBind(box){
+    $$('[data-vok]',box).forEach(b=>b.onclick=()=>{vStarten(b.getAttribute('data-vok'));renderQuiz();scrollTo({top:0})});
+    const r=$('#vresume',box);if(r)r.onclick=()=>{vs.aktiv=true;vsave();renderQuiz();scrollTo({top:0})};
+  }
 
   function summaryText(){
     const nm=nameIn.value.trim()||'(ohne Name)',d=new Date();
@@ -386,7 +566,10 @@ function app(D){
   }
   const uniq=a=>a.filter((x,i)=>a.indexOf(x)===i);
   function renderEval(){
-    const box=$('#eval'),L=st.set?ids():[],done=L.map(k=>st.res[key(k)]).filter(r=>r&&r.done);
+    const box=$('#eval'),L=st.set&&SETS[st.set]?ids():[],done=L.map(k=>st.res[key(k)]).filter(r=>r&&r.done);
+    const vk=vs&&V.length&&Object.keys(vs.w).length?vokKarte('Vokabeltrainer'):'';
+    const vbind=()=>{if(vk)kopierBox(box,$('.vsum',box),$('.vcopy',box),$('.vmsg',box))};
+    if(!done.length&&vk){box.innerHTML=`<h2 style="font-size:34px">Deine Auswertung</h2>`+vk;vbind();return}
     if(!done.length){box.innerHTML='<div class="card"><h2>Noch keine Ergebnisse</h2><p>Mach zuerst eine Übung, dann siehst du hier, was schon gut klappt.</p><a class="btn" href="#ueben" style="display:inline-block;text-decoration:none">Zur Übung</a></div>';return}
     const ok=done.filter(r=>r.ok).length,first=done.filter(r=>r.first).length;
     const cnt={};done.forEach(r=>uniq(r.errs).forEach(e=>cnt[e]=(cnt[e]||0)+1));
@@ -396,7 +579,8 @@ function app(D){
    ${top.length?`<div class="card"><h3>Darauf solltest du noch achten</h3><ul>${top.map(x=>`<li>${esc(fName(x[0]))}${x[1]>1?' ('+x[1]+'×)':''}</li>`).join('')}</ul></div>`:'<div class="card"><h3>Super, keine typischen Fehler!</h3></div>'}
    <div class="rows">${L.map(k=>{const q=Q[k],r=st.res[key(k)];if(!r||!r.done)return'';return`<div class="row"><span class="m ${r.ok?'ok':'no'}">${r.ok?'✓':'✗'}</span><span>${esc(q.p)}</span><span class="small">${r.tries} Vers.</span></div>`}).join('')}</div>
    <div class="card"><h3>Ergebnis für ${esc(D.empfaenger||'Papa')}</h3><p class="small">Auf „Kopieren“ tippen und den Text an ${esc(D.empfaenger||'Papa')} schicken.</p>
-   <textarea id="sum" readonly></textarea><div class="acts"><button class="btn" id="copy">Kopieren</button><button class="btn ghost" id="again">Neue Übung</button></div><p class="small" id="cmsg"></p></div>`;
+   <textarea id="sum" readonly></textarea><div class="acts"><button class="btn" id="copy">Kopieren</button><button class="btn ghost" id="again">Neue Übung</button></div><p class="small" id="cmsg"></p></div>${vk}`;
+    vbind();
     const ta=$('#sum');ta.value=summaryText();
     $('#copy').onclick=()=>{
       const fallback=()=>{ta.focus();ta.select();$('#cmsg').textContent='Der Text ist markiert. Jetzt lange drücken und „Kopieren“ wählen.'};
