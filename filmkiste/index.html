@@ -62,6 +62,12 @@
   .empty{text-align:center;color:var(--muted);font-size:1.15rem;padding:40px 10px}
   .empty span{font-size:3rem;display:block;margin-bottom:8px}
 
+  .music{display:none;margin:18px 0 0;background:var(--card);border-radius:18px;box-shadow:var(--shadow);padding:14px}
+  .music h3{margin:0 0 10px;font-size:1.2rem}
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chiplabel{flex-basis:100%;color:var(--muted);font-size:.9rem;font-weight:700;margin-top:6px}
+  .chip{border:2px solid var(--line);background:transparent;border-radius:999px;padding:10px 16px;font-size:1.05rem;min-height:48px}
+  .chip.sel{border-color:var(--accent);background:rgba(255,107,74,.12);font-weight:700}
   .make{position:fixed;left:0;right:0;bottom:0;padding:12px 14px calc(12px + env(safe-area-inset-bottom));
     background:linear-gradient(transparent,var(--bg) 30%);display:flex;justify-content:center;z-index:5}
   .make button{width:100%;max-width:520px;border:none;border-radius:22px;background:var(--accent2);color:#fff;
@@ -105,6 +111,11 @@
 
   <p class="count" id="count"></p>
   <div class="list" id="list"></div>
+  <div class="music" id="music">
+    <h3>🎵 Musik für den Film</h3>
+    <div class="chips" id="musicChips"></div>
+    <p class="hint">Antippen zum Reinhören. Bei Videos wird die Musik leiser, damit man euch versteht.</p>
+  </div>
   <div class="empty" id="empty"><span>🍿</span>Noch keine Clips. Drück oben auf „Videos &amp; Fotos holen“!</div>
 </main>
 
@@ -285,6 +296,7 @@ function render(){
   const total = items.reduce((s, it) => s + lenOf(it), 0);
   $('count').textContent = items.length ? `${items.length} ${items.length > 1 ? 'Teile' : 'Teil'} · Film dauert ${fmt(total)}` : '';
   $('makeBtn').disabled = !items.length;
+  renderMusic();
 }
 
 function move(i, dir){
@@ -533,8 +545,245 @@ function pickMime(){
   return '';
 }
 
-let audio = null;      // {ctx, dest}
+let audio = null;      // {ctx, dest, musicBus}
 let cancelled = false;
+
+/* Ton vorbereiten – muss direkt beim Tippen passieren (sonst blockiert das iPad) */
+function ensureAudio(){
+  try{
+    if(!audio){
+      const AC = window.AudioContext || window.webkitAudioContext;
+      const ctx = new AC();
+      const dest = ctx.createMediaStreamDestination();
+      const src = ctx.createMediaElementSource($('engine'));
+      src.connect(dest);
+      src.connect(ctx.destination);
+      const musicBus = ctx.createGain();      // Lautstärke der Musik (wird bei Videos leiser)
+      musicBus.gain.value = MUSIC_LEVEL;
+      musicBus.connect(dest);
+      musicBus.connect(ctx.destination);
+      audio = {ctx, dest, musicBus};
+    }
+    audio.ctx.resume();
+  }catch(err){ audio = null; }
+  return audio;
+}
+
+/* ---------- Eingebaute Musik ---------- */
+const MUSIC_LEVEL = 0.55;   // normale Musiklautstärke
+const MUSIC_DUCK = 0.15;    // Musik während Videos (damit man die Kinder versteht)
+const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
+const X = 1, _ = 0;
+const STYLES = {
+  /* ---- Allgemein ---- */
+  froehlich: {name:'😊 Fröhlich', group:1, bpm:118,
+    chords:[[60,64,67],[55,59,62],[57,60,64],[53,57,60]],
+    bass:[X,_,_,_, X,_,X,_, X,_,_,_, X,_,X,_],
+    arp:[0,null,1,null, 2,null,1,null, 3,null,2,null, 1,null,2,null], lead:'triangle', leadOct:12,
+    kick:[X,_,_,_, X,_,_,_, X,_,_,_, X,_,_,_], snare:[_,_,_,_, X,_,_,_, _,_,_,_, X,_,_,_], hat:[_,_,X,_, _,_,X,_, _,_,X,_, _,_,X,_]},
+  lustig: {name:'🤪 Lustig', group:1, bpm:140,
+    chords:[[60,64,67],[62,65,69],[64,67,71],[55,59,62]],
+    bass:[X,_,X,_, _,_,X,_, X,_,X,_, _,_,X,_], bassOff:[0,0,7,0, 0,0,12,0, 0,0,7,0, 0,0,5,0],
+    arp:[2,null,0,null, 2,1,0,null, 3,null,1,null, 2,null,null,0], lead:'square', leadOct:12,
+    kick:[X,_,_,_, _,_,X,_, X,_,_,_, _,_,_,_], snare:[_,_,_,_, X,_,_,_, _,_,_,_, X,_,_,X], hat:[X,_,X,_, X,_,X,_, X,_,X,_, X,_,X,_]},
+  spannend: {name:'🕵️ Spannend', group:1, bpm:96,
+    chords:[[57,60,64],[53,57,60],[52,56,59],[57,60,64]],
+    bass:[X,_,X,_, X,_,X,_, X,_,X,_, X,_,X,_],
+    arp:[0,null,null,1, null,null,2,null, null,1,null,null, 0,null,null,null], lead:'sawtooth', leadOct:0,
+    kick:[X,_,_,_, _,_,_,_, X,_,_,_, _,_,_,_], snare:[], hat:[_,_,X,_, _,_,X,_, _,_,X,_, _,_,X,X]},
+  ruhig: {name:'🌙 Ruhig', group:1, bpm:76, pad:true,
+    chords:[[53,57,60],[55,59,62],[57,60,64],[52,55,60]],
+    bass:[X,_,_,_, _,_,_,_, _,_,_,_, _,_,_,_],
+    arp:[0,null,null,null, 1,null,null,null, 2,null,null,null, 1,null,null,null], lead:'sine', leadOct:12,
+    kick:[], snare:[], hat:[]},
+  chill: {name:'😎 Chill', group:1, bpm:84, swing:0.22,
+    chords:[[57,60,64,67],[50,53,57,60],[55,59,62,65],[48,52,55,59]],
+    bass:[X,_,_,_, _,_,_,X, _,_,X,_, _,_,_,_],
+    arp:[null,null,3,null, null,2,null,null, null,null,1,null, 3,null,null,null], lead:'triangle', leadOct:12,
+    kick:[X,_,_,_, _,_,_,_, _,_,X,_, _,_,_,_], snare:[_,_,_,_, X,_,_,_, _,_,_,_, X,_,_,_], hat:[X,_,X,_, X,_,X,_, X,_,X,_, X,_,X,X]},
+  power: {name:'⚡ Power', group:1, bpm:132,
+    chords:[[50,53,57],[46,50,53],[48,52,55],[45,49,52]],
+    bass:[X,_,X,X, _,X,X,_, X,_,X,X, _,X,X,_],
+    arp:[0,null,2,null, 1,null,2,null, 0,null,2,null, 3,null,2,null], lead:'sawtooth', leadOct:12,
+    kick:[X,_,_,_, X,_,_,_, X,_,_,_, X,_,X,_], snare:[_,_,_,_, X,_,_,_, _,_,_,_, X,_,_,_], hat:[X,X,X,X, X,X,X,X, X,X,X,X, X,X,X,X]},
+  /* ---- Für die Vorlagen ---- */
+  nachrichten: {name:'📰 Nachrichten', group:2, bpm:120,
+    chords:[[57,60,64],[53,57,60],[60,64,67],[55,59,62]],
+    bass:[X,_,_,X, _,_,X,_, X,_,_,X, _,_,X,_],
+    arp:[0,1,2,1, 0,1,2,1, 0,1,2,1, 0,1,2,3], lead:'sawtooth', leadOct:12,
+    kick:[X,_,_,_, _,_,_,_, X,_,_,_, _,_,_,_], snare:[_,_,_,_, _,_,_,_, _,_,_,_, X,_,X,_], hat:[X,_,X,_, X,_,X,_, X,_,X,_, X,_,X,_]},
+  kochshow: {name:'🍳 Kochshow', group:2, bpm:112, swing:0.3,
+    chords:[[60,64,67,71],[57,60,64,67],[62,65,69,72],[55,59,62,65]],
+    bass:[X,_,X,_, X,_,X,_, X,_,X,_, X,_,X,_], bassOff:[0,0,4,0, 7,0,9,0, 12,0,9,0, 7,0,4,0],
+    arp:[null,null,0,null, 2,null,null,3, null,null,1,null, 2,null,0,null], lead:'triangle', leadOct:12,
+    kick:[X,_,_,_, _,_,_,_, X,_,_,_, _,_,_,_], snare:[_,_,_,_, X,_,_,_, _,_,_,_, X,_,_,_], hat:[X,_,_,X, X,_,_,X, X,_,_,X, X,_,_,X]},
+  werbung: {name:'📣 Werbespot', group:2, bpm:128,
+    chords:[[60,64,67],[57,60,64],[53,57,60],[55,59,62]],
+    bass:[_,_,X,_, _,_,X,_, _,_,X,_, _,_,X,_],
+    arp:[2,null,2,0, null,2,null,3, null,2,null,1, 0,null,null,null], lead:'square', leadOct:12,
+    kick:[X,_,_,_, X,_,_,_, X,_,_,_, X,_,_,_], snare:[_,_,_,_, X,_,_,_, _,_,_,_, X,_,_,_], hat:[_,_,X,_, _,_,X,_, _,_,X,_, _,_,X,_]},
+  sport: {name:'⚽ Sport', group:2, bpm:150,
+    chords:[[52,55,59],[48,52,55],[50,54,57],[47,50,54]],
+    bass:[X,_,X,_, X,_,X,_, X,_,X,_, X,_,X,_],
+    arp:[0,null,null,0, null,null,2,null, 0,null,null,0, 3,null,2,null], lead:'sawtooth', leadOct:12,
+    kick:[X,_,_,X, _,_,X,_, X,_,_,X, _,_,X,_], snare:[_,_,_,_, X,_,_,_, _,_,_,_, X,_,X,X], hat:[X,X,X,X, X,X,X,X, X,X,X,X, X,X,X,X]}
+};
+let musicChoice = 'none';
+try{ musicChoice = localStorage.getItem('filmkiste-musik') || 'none'; }catch(e){}
+if(musicChoice !== 'none' && !STYLES[musicChoice]) musicChoice = 'none';
+
+let noiseBuf = null;
+function noise(ctx){
+  if(noiseBuf) return noiseBuf;
+  noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 0.5, ctx.sampleRate);
+  const d = noiseBuf.getChannelData(0);
+  for(let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  return noiseBuf;
+}
+
+function startMusic(key){
+  const st = STYLES[key];
+  if(!st || !audio) return null;
+  const ctx = audio.ctx;
+  const out = ctx.createGain();
+  out.gain.value = 1;
+  // "Produktion": Kompressor für Druck, Echo für Raum
+  const comp = ctx.createDynamicsCompressor();
+  comp.threshold.value = -18; comp.ratio.value = 4; comp.attack.value = 0.005; comp.release.value = 0.15;
+  const mix = ctx.createGain();
+  const pump = ctx.createGain();
+  mix.connect(comp); comp.connect(pump); pump.connect(out);
+  out.connect(audio.musicBus);
+  const delay = ctx.createDelay(1), fb = ctx.createGain(), wet = ctx.createGain(), dlf = ctx.createBiquadFilter();
+  delay.delayTime.value = 60 / st.bpm * 0.75;   // punktierte Achtel
+  fb.gain.value = 0.32; wet.gain.value = st.pad ? 0.35 : 0.22;
+  dlf.type = 'lowpass'; dlf.frequency.value = 3000;
+  delay.connect(dlf); dlf.connect(fb); fb.connect(delay); dlf.connect(wet); wet.connect(mix);
+  const stepLen = 60 / st.bpm / 4;
+  const swing = st.pad ? 0 : stepLen * (st.swing || 0.12);
+  let step = 0, next = ctx.currentTime + 0.08;
+
+  const tone = (type, freq, t, dur, vol, cutoff, attack, send) => {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type; o.frequency.value = freq;
+    const a = attack || 0.01;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + a);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    if(cutoff){
+      const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 4;
+      f.frequency.setValueAtTime(cutoff * 2.2, t);               // "Pluck": Filter geht schnell zu
+      f.frequency.exponentialRampToValueAtTime(cutoff * 0.5, t + Math.min(dur, 0.35));
+      o.connect(f); f.connect(g);
+    } else o.connect(g);
+    g.connect(mix);
+    if(send) g.connect(delay);
+    o.start(t); o.stop(t + dur + 0.05);
+  };
+  const hit = (t, kind) => {
+    if(kind === 'kick'){
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.14);
+      g.gain.setValueAtTime(0.9, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+      o.connect(g); g.connect(mix); o.start(t); o.stop(t + 0.25);
+      // leichtes "Pumpen" der Musik auf jedem Kick
+      pump.gain.setValueAtTime(0.6, t);
+      pump.gain.linearRampToValueAtTime(1, t + stepLen * 2);
+      return;
+    }
+    const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    s.buffer = noise(ctx);
+    f.type = kind === 'hat' ? 'highpass' : 'bandpass';
+    f.frequency.value = kind === 'hat' ? 7000 : 1800;
+    const dur = kind === 'hat' ? 0.04 : 0.16;
+    g.gain.setValueAtTime(kind === 'hat' ? 0.18 : 0.4, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f); f.connect(g); g.connect(mix); s.start(t); s.stop(t + dur + 0.02);
+  };
+
+  const schedule = (i, t0) => {
+    const s = i % 16, chord = st.chords[Math.floor(i / 16) % st.chords.length];
+    const t = t0 + (s % 2 ? swing : 0);
+    if(s === 0) chord.forEach(n => tone(st.pad ? 'sine' : 'triangle', mtof(n), t, stepLen * 16, st.pad ? 0.08 : 0.035, st.pad ? 0 : 1400, 0.4, true));
+    if(st.bass[s]){
+      const bn = chord[0] - 12 + (st.bassOff ? st.bassOff[s] : 0);
+      tone(st.pad ? 'sine' : 'sawtooth', mtof(bn), t, stepLen * (st.pad ? 8 : 1.8), st.pad ? 0.16 : 0.16, st.pad ? 0 : 500);
+      if(!st.pad) tone('sine', mtof(bn - 12), t, stepLen * 1.8, 0.3);   // Sub-Bass
+    }
+    const a = st.arp[s];
+    if(a !== null && a !== undefined){
+      const n = a < chord.length ? chord[a] : chord[0] + 12;
+      tone(st.lead, mtof(n + st.leadOct), t, stepLen * (st.pad ? 4 : 1.6), st.lead === 'sine' ? 0.12 : 0.07,
+           st.lead === 'sawtooth' || st.lead === 'square' ? 1800 : 0, 0.005, true);
+    }
+    if(st.kick[s]) hit(t, 'kick');
+    if(st.snare[s]) hit(t, 'snare');
+    if(st.hat[s]) hit(t, 'hat');
+  };
+
+  const timer = setInterval(() => {
+    while(next < ctx.currentTime + 0.2){ schedule(step, next); next += stepLen; step++; }
+  }, 25);
+
+  return {
+    fadeOut(sec){
+      const t = ctx.currentTime;
+      out.gain.cancelScheduledValues(t);
+      out.gain.setValueAtTime(out.gain.value, t);
+      out.gain.linearRampToValueAtTime(0, t + sec);
+    },
+    stop(){
+      clearInterval(timer);
+      const t = ctx.currentTime;
+      out.gain.cancelScheduledValues(t);
+      out.gain.setValueAtTime(out.gain.value, t);
+      out.gain.linearRampToValueAtTime(0, t + 0.15);
+      setTimeout(() => { try{ out.disconnect(); }catch(e){} }, 400);
+    }
+  };
+}
+
+function duck(on){
+  if(!audio) return;
+  const g = audio.musicBus.gain, t = audio.ctx.currentTime;
+  g.cancelScheduledValues(t);
+  g.setTargetAtTime(on ? MUSIC_DUCK : MUSIC_LEVEL, t, 0.15);
+}
+
+/* Musik-Auswahl mit Probehören */
+let previewMusic = null, previewTimer = null;
+function stopPreview(){
+  if(previewMusic){ previewMusic.stop(); previewMusic = null; }
+  clearTimeout(previewTimer);
+}
+function renderMusic(){
+  const box = $('music');
+  box.style.display = items.length ? 'block' : 'none';
+  const row = $('musicChips');
+  row.innerHTML = '';
+  const chip = (key, label) => {
+    const b = document.createElement('button');
+    b.className = 'chip' + (musicChoice === key ? ' sel' : '');
+    b.textContent = label;
+    b.onclick = () => {
+      stopPreview();
+      musicChoice = key;
+      try{ localStorage.setItem('filmkiste-musik', key); }catch(e){}
+      renderMusic();
+      if(key !== 'none' && ensureAudio()){
+        audio.musicBus.gain.value = MUSIC_LEVEL;
+        previewMusic = startMusic(key);
+        previewTimer = setTimeout(() => { if(previewMusic){ previewMusic.fadeOut(1); setTimeout(stopPreview, 1100); } }, 6000);
+      }
+    };
+    row.appendChild(b);
+  };
+  const label = txt => { const d = document.createElement('div'); d.className = 'chiplabel'; d.textContent = txt; row.appendChild(d); };
+  chip('none', '🔇 Keine');
+  label('Für jeden Film');
+  Object.keys(STYLES).filter(k => STYLES[k].group === 1).forEach(k => chip(k, STYLES[k].name));
+  label('Passend zu den Vorlagen');
+  Object.keys(STYLES).filter(k => STYLES[k].group === 2).forEach(k => chip(k, STYLES[k].name));
+}
 
 $('makeBtn').onclick = () => {
   const mime = pickMime();
@@ -544,21 +793,9 @@ $('makeBtn').onclick = () => {
     alert('Dieser Browser kann leider keinen Film machen. Probier es mit Safari oder Chrome in einer neueren Version.');
     return;
   }
-
-  // Ton vorbereiten – muss direkt beim Tippen passieren (sonst blockiert das iPad)
+  stopPreview();
   const eng = $('engine');
-  try{
-    if(!audio){
-      const AC = window.AudioContext || window.webkitAudioContext;
-      const ctx = new AC();
-      const src = ctx.createMediaElementSource(eng);
-      const dest = ctx.createMediaStreamDestination();
-      src.connect(dest);
-      src.connect(ctx.destination);
-      audio = {ctx, dest};
-    }
-    audio.ctx.resume();
-  }catch(err){ audio = null; }
+  ensureAudio();
   const firstVideo = items.find(x => x.kind === 'video');
   if(firstVideo){
     eng.src = firstVideo.url;
@@ -600,8 +837,12 @@ async function makeFilm(canvas, mime){
   const setProg = s => { const p = $('prog'); if(p) p.style.width = Math.min(100, (done + s) / total * 100) + '%'; };
   const eng = $('engine');
   let started = false;
+  let music = null;
   const begin = () => {
-    if(!started){ rec.start(1000); started = true; }
+    if(!started){
+      rec.start(1000); started = true;
+      if(audio){ audio.musicBus.gain.value = MUSIC_LEVEL; music = startMusic(musicChoice); }
+    }
     else if(canPause && rec.state === 'paused'){ try{ rec.resume(); }catch(e){} }
   };
   const hold = () => { if(started && canPause && rec.state === 'recording'){ try{ rec.pause(); }catch(e){} } };
@@ -619,6 +860,7 @@ async function makeFilm(canvas, mime){
       drawFit(ctx, eng, eng.videoWidth, eng.videoHeight);
       drawCaption(ctx, it.caption, it.captionPos);
       try{ await eng.play(); }catch(err){}
+      duck(true);
       begin();
       const t0 = performance.now();
       await new Promise(res => {
@@ -634,6 +876,7 @@ async function makeFilm(canvas, mime){
         requestAnimationFrame(step);
       });
       eng.pause();
+      duck(false);
     }else{
       let img = null;
       if(it.kind === 'photo'){
@@ -666,7 +909,9 @@ async function makeFilm(canvas, mime){
 
   if(started){
     if(canPause && rec.state === 'paused'){ try{ rec.resume(); }catch(e){} }
-    await new Promise(r => setTimeout(r, 250));
+    if(music && !cancelled){ music.fadeOut(0.8); await new Promise(r => setTimeout(r, 900)); }
+    else await new Promise(r => setTimeout(r, 250));
+    if(music) music.stop();
     rec.stop();
     await stopped;
   }
