@@ -122,7 +122,7 @@
     </div>
   </header>
 
-  <button class="upload" id="pick">📹 Videos &amp; Fotos holen<small>Videos höchstens 20 Sekunden · Fotos bleiben 3 Sekunden im Film</small></button>
+  <button class="upload" id="pick">📹 Videos &amp; Fotos holen<small>Videos höchstens 60 Sekunden · Fotos bleiben 3 Sekunden im Film</small></button>
   <input type="file" id="file" accept="video/*,image/*" multiple>
   <div class="msg" id="msg"></div>
 
@@ -148,7 +148,7 @@
 <video id="engine" playsinline preload="auto"></video>
 
 <script>
-const MAX_SECONDS = 20;     // erlaubte Länge pro Clip
+const MAX_SECONDS = 60;     // erlaubte Länge pro Clip
 const TOLERANCE = 0.5;      // kleine Rundungsreserve
 const PHOTO_SECONDS = 3;    // so lange steht ein Foto im Film
 const CARD_SECONDS = 3;     // so lange steht eine Texttafel im Film
