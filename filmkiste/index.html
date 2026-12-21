@@ -20,6 +20,16 @@
   header{text-align:center;margin:8px 0 20px}
   h1{font-size:2.3rem;margin:0}
   header p{margin:6px 0 0;color:var(--muted);font-size:1.1rem}
+  .projbar{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:14px}
+  .projname,.projnew{border:2px solid var(--line);background:var(--card);border-radius:14px;padding:10px 16px;font-size:1.1rem;min-height:48px;box-shadow:var(--shadow)}
+  .projname{font-weight:800;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .plist{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+  .prow{display:flex;align-items:center;gap:8px;border:2px solid var(--line);border-radius:16px;padding:10px}
+  .prow.cur{border-color:var(--accent)}
+  .prow .pinfo{flex:1;min-width:0;cursor:pointer}
+  .prow .pn{font-weight:800;font-size:1.15rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .prow .pm{color:var(--muted);font-size:.9rem}
+  .prow button{border:1px solid var(--line);background:transparent;border-radius:12px;min-width:44px;min-height:44px;font-size:1.05rem}
   button{font:inherit;color:inherit;cursor:pointer}
 
   .upload{display:block;width:100%;max-width:520px;margin:0 auto 12px;padding:24px 20px;
@@ -106,6 +116,10 @@
   <header>
     <h1>🎬 Filmkiste</h1>
     <p>Sammle Clips, bring sie in Reihenfolge, mach einen Film</p>
+    <div class="projbar">
+      <button class="projname" id="projBtn">📁 <span id="projName">…</span> ▾</button>
+      <button class="projnew" id="newBtn">➕ Neuer Film</button>
+    </div>
   </header>
 
   <button class="upload" id="pick">📹 Videos &amp; Fotos holen<small>Videos höchstens 20 Sekunden · Fotos bleiben 3 Sekunden im Film</small></button>
@@ -123,7 +137,7 @@
     <h3>💾 Speicher</h3>
     <p id="storageInfo"></p>
     <p class="hint">Die Originale bleiben in euren Fotos. Hier liegen nur Kopien für die Filmkiste.</p>
-    <button class="btn" id="clearBtn">🗑️ Alles löschen und neu anfangen</button>
+    <button class="btn" id="clearBtn">🗑️ Alle Clips dieses Films löschen</button>
   </div>
   <div class="empty" id="empty"><span>🍿</span>Noch keine Clips. Drück oben auf „Videos &amp; Fotos holen“!</div>
 </main>
@@ -149,23 +163,28 @@ const COLORS = [
 const $ = id => document.getElementById(id);
 let items = [];   // {id, kind:'video'|'photo'|'card', blob, duration, pos, start, end, caption, captionPos, text, color, url}
 let db = null;
+let current = null;   // geöffneter Film {id, name, created, updated, music}
 
 /* ---------- Speicher im Browser (IndexedDB) ---------- */
 function openDB(){
   return new Promise(res => {
     try{
-      const r = indexedDB.open('filmkiste', 1);
-      r.onupgradeneeded = () => r.result.createObjectStore('clips', {keyPath:'id'});
+      const r = indexedDB.open('filmkiste', 2);
+      r.onupgradeneeded = () => {
+        const d = r.result;
+        if(!d.objectStoreNames.contains('clips')) d.createObjectStore('clips', {keyPath:'id'});
+        if(!d.objectStoreNames.contains('projects')) d.createObjectStore('projects', {keyPath:'id'});
+      };
       r.onsuccess = () => res(r.result);
       r.onerror = () => res(null);
     }catch(e){ res(null); }
   });
 }
-function dbAll(){
+function dbAll(store){
   return new Promise(res => {
     if(!db) return res([]);
     try{
-      const q = db.transaction('clips').objectStore('clips').getAll();
+      const q = db.transaction(store || 'clips').objectStore(store || 'clips').getAll();
       q.onsuccess = () => res(q.result || []);
       q.onerror = () => res([]);
     }catch(e){ res([]); }
@@ -176,8 +195,10 @@ function dbPut(c){
     if(!db) return res(false);
     try{
       const {url, ...rest} = c;
+      if(!rest.project && current) rest.project = c.project = current.id;
       const t = db.transaction('clips','readwrite');
       t.objectStore('clips').put(rest);
+      touch();
       t.oncomplete = () => res(true);
       t.onerror = () => res(false);
     }catch(e){ res(false); }
@@ -186,6 +207,21 @@ function dbPut(c){
 function dbDel(id){
   if(!db) return;
   try{ db.transaction('clips','readwrite').objectStore('clips').delete(id); }catch(e){}
+}
+function pPut(p){
+  if(!db) return;
+  try{ db.transaction('projects','readwrite').objectStore('projects').put(p); }catch(e){}
+}
+function pDel(id){
+  if(!db) return;
+  try{ db.transaction('projects','readwrite').objectStore('projects').delete(id); }catch(e){}
+}
+let touchTimer = null;
+function touch(){
+  if(!current) return;
+  current.updated = Date.now();
+  clearTimeout(touchTimer);
+  touchTimer = setTimeout(() => pPut(current), 300);
 }
 function saveOrder(){
   items.forEach((it, i) => { it.pos = i; dbPut(it); });
@@ -327,7 +363,12 @@ async function renderStorage(){
   const box = $('storage');
   box.style.display = items.length ? 'block' : 'none';
   const used = items.reduce((s, it) => s + sizeOf(it), 0);
-  let line = `Die Clips in diesem Film belegen <b>${mb(used)}</b> auf diesem Gerät.`;
+  let line = `Dieser Film belegt <b>${mb(used)}</b> auf diesem Gerät.`;
+  try{
+    const all = await dbAll();
+    const allUsed = all.reduce((s, c) => s + ((c.blob && c.blob.size) || 0), 0);
+    if(allUsed > used) line += `<br>Alle Filme zusammen: <b>${mb(allUsed)}</b>`;
+  }catch(err){}
   try{
     if(navigator.storage && navigator.storage.estimate){
       const e = await navigator.storage.estimate();
@@ -341,7 +382,7 @@ async function renderStorage(){
 }
 
 async function clearAll(skipAsk){
-  if(!skipAsk && !confirm('Wirklich alle Clips, Texttafeln und Jingles löschen?\n\nDie Originale in deinen Fotos bleiben erhalten.')) return;
+  if(!skipAsk && !confirm('Wirklich alle Clips, Texttafeln und Jingles in diesem Film löschen?\n\nDie Originale in deinen Fotos bleiben erhalten.')) return;
   items.forEach(it => { if(it.url) URL.revokeObjectURL(it.url); dbDel(it.id); });
   items = [];
   $('msg').innerHTML = '<span class="ok">🧹 Alles gelöscht, Platz ist wieder frei.</span>';
@@ -780,8 +821,6 @@ const STYLES = {
     kick:[X,_,_,X, _,_,X,_, X,_,_,X, _,_,X,_], snare:[_,_,_,_, X,_,_,_, _,_,_,_, X,_,X,X], hat:[X,X,X,X, X,X,X,X, X,X,X,X, X,X,X,X]}
 };
 let musicChoice = 'none';
-try{ musicChoice = localStorage.getItem('filmkiste-musik') || 'none'; }catch(e){}
-if(musicChoice !== 'none' && !STYLES[musicChoice]) musicChoice = 'none';
 
 let noiseBuf = null;
 function noise(ctx){
@@ -959,7 +998,7 @@ function renderMusic(){
     b.onclick = () => {
       stopPreview();
       musicChoice = key;
-      try{ localStorage.setItem('filmkiste-musik', key); }catch(e){}
+      if(current){ current.music = key; touch(); }
       renderMusic();
       if(key !== 'none' && ensureAudio()){
         audio.musicBus.gain.value = MUSIC_LEVEL;
@@ -1156,12 +1195,20 @@ function showResult(blob, name, type){
   };
 }
 
-/* ---------- Start ---------- */
-(async () => {
-  db = await openDB();
-  const saved = await dbAll();
-  saved.sort((a, b) => (a.pos ?? a.added) - (b.pos ?? b.added) || a.added - b.added);
-  items = saved.map(c => {
+/* ---------- Filme (Projekte) ---------- */
+function rememberCurrent(){ try{ localStorage.setItem('filmkiste-film', current.id); }catch(e){} }
+
+async function openProject(p){
+  items.forEach(it => { if(it.url) URL.revokeObjectURL(it.url); });
+  current = p;
+  rememberCurrent();
+  musicChoice = STYLES[p.music] ? p.music : 'none';
+  $('projName').textContent = p.name;
+  $('msg').innerHTML = '';
+  const all = await dbAll();
+  const mine = all.filter(c => c.project === p.id);
+  mine.sort((a, b) => (a.pos ?? a.added) - (b.pos ?? b.added) || a.added - b.added);
+  items = mine.map(c => {
     const it = {...c};
     if(!it.kind) it.kind = 'video';
     if(it.blob){
@@ -1172,8 +1219,95 @@ function showResult(blob, name, type){
     }
     return it;
   });
-  saveOrder();
   render();
+}
+
+function newProject(name){
+  const p = {id:newId(), name, created:Date.now(), updated:Date.now(), music:'none'};
+  pPut(p);
+  return p;
+}
+
+function askName(title, value, onOk){
+  openModal(`<h2>${title}</h2>
+    <input type="text" id="pnm" maxlength="40" placeholder="z. B. Kochshow mit Lena">
+    <div class="row"><span style="flex:1"></span>
+      <button class="btn" id="x">Abbrechen</button>
+      <button class="btn ok" id="ok">Fertig</button>
+    </div>`);
+  $('pnm').value = value || '';
+  $('x').onclick = closeModal;
+  $('ok').onclick = () => {
+    const v = $('pnm').value.trim();
+    if(!v){ $('pnm').focus(); return; }
+    closeModal(); onOk(v);
+  };
+}
+
+$('newBtn').onclick = () => askName('➕ Neuer Film', '', name => openProject(newProject(name)));
+
+async function showProjects(){
+  const [projects, all] = await Promise.all([dbAll('projects'), dbAll()]);
+  projects.sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  openModal(`<h2>📁 Meine Filme</h2>
+    <button class="btn main" id="pn">➕ Neuer Film</button>
+    <div class="plist" id="pl"></div>
+    <div class="row"><span style="flex:1"></span><button class="btn" id="x">Schließen</button></div>`);
+  $('x').onclick = closeModal;
+  $('pn').onclick = () => askName('➕ Neuer Film', '', name => openProject(newProject(name)));
+  const pl = $('pl');
+  projects.forEach(p => {
+    const mine = all.filter(c => c.project === p.id);
+    const size = mine.reduce((s, c) => s + ((c.blob && c.blob.size) || 0), 0);
+    const d = new Date(p.updated || p.created);
+    const row = document.createElement('div');
+    row.className = 'prow' + (current && p.id === current.id ? ' cur' : '');
+    const info = document.createElement('div');
+    info.className = 'pinfo';
+    info.innerHTML = `<div class="pn">${esc(p.name)}${current && p.id === current.id ? ' ✓' : ''}</div>
+      <div class="pm">${mine.length} ${mine.length === 1 ? 'Teil' : 'Teile'} · ${mb(size)} · ${d.toLocaleDateString('de-DE')}</div>`;
+    info.onclick = () => { closeModal(); openProject(p); };
+    const ren = document.createElement('button');
+    ren.textContent = '✏️'; ren.setAttribute('aria-label', 'Umbenennen');
+    ren.onclick = () => askName('✏️ Film umbenennen', p.name, name => {
+      p.name = name; pPut(p);
+      if(current && current.id === p.id){ current.name = name; $('projName').textContent = name; }
+    });
+    const del = document.createElement('button');
+    del.textContent = '🗑️'; del.setAttribute('aria-label', 'Löschen');
+    del.onclick = async () => {
+      if(!confirm(`Den Film „${p.name}“ mit allen Clips löschen?\n\nDie Originale in deinen Fotos bleiben erhalten.`)) return;
+      mine.forEach(c => dbDel(c.id));
+      pDel(p.id);
+      if(current && current.id === p.id){
+        const rest = projects.filter(x => x.id !== p.id);
+        await openProject(rest[0] || newProject('Mein Film'));
+      }
+      showProjects();
+    };
+    row.append(info, ren, del);
+    pl.appendChild(row);
+  });
+}
+$('projBtn').onclick = showProjects;
+
+/* ---------- Start ---------- */
+(async () => {
+  db = await openDB();
+  let projects = await dbAll('projects');
+  const all = await dbAll();
+  // Clips aus der Zeit vor den Projekten bekommen einen ersten Film
+  const orphans = all.filter(c => !c.project);
+  if(!projects.length || orphans.length){
+    const p = projects.find(x => x.name === 'Mein erster Film') || newProject('Mein erster Film');
+    if(!projects.includes(p)) projects.push(p);
+    orphans.forEach(c => { c.project = p.id; try{ db.transaction('clips','readwrite').objectStore('clips').put(c); }catch(e){} });
+    try{ const m = localStorage.getItem('filmkiste-musik'); if(m && STYLES[m] && (!p.music || p.music === 'none')){ p.music = m; pPut(p); } }catch(e){}
+  }
+  let lastId = null;
+  try{ lastId = localStorage.getItem('filmkiste-film'); }catch(e){}
+  projects.sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  await openProject(projects.find(p => p.id === lastId) || projects[0]);
 })();
 </script>
 </body>
