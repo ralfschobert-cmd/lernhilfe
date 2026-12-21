@@ -916,7 +916,10 @@ function startMusic(key, target){
   };
 
   const timer = setInterval(() => {
-    while(next < ctx.currentTime + 0.2){ schedule(step, next); next += stepLen; step++; }
+    if(ctx.state !== 'running'){ try{ ctx.resume(); }catch(e){} }
+    // falls der Browser kurz hing: nicht alle verpassten Töne auf einmal nachspielen
+    while(next < ctx.currentTime - 0.05){ next += stepLen; step++; }
+    while(next < ctx.currentTime + 1.0){ schedule(step, next); next += stepLen; step++; }
   }, 25);
 
   return {
@@ -1061,6 +1064,16 @@ async function makeFilm(canvas, mime){
   $('stage').appendChild(canvas);
   $('x').onclick = () => { cancelled = true; };
 
+  // Fotos vorher laden, damit es im Film keine Pause gibt
+  const photos = {};
+  for(const it of items){
+    if(it.kind !== 'photo') continue;
+    const im = new Image();
+    im.src = it.url;
+    try{ await im.decode(); }catch(err){ await waitEvent(im, 'load', 5000); }
+    photos[it.id] = im;
+  }
+
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
 
@@ -1090,7 +1103,7 @@ async function makeFilm(canvas, mime){
     }
     else if(canPause && rec.state === 'paused'){ try{ rec.resume(); }catch(e){} }
   };
-  const hold = () => { if(started && canPause && rec.state === 'recording'){ try{ rec.pause(); }catch(e){} } };
+  const hold = () => {};   // Aufnahme läuft durch, damit die Musik nicht springt
 
   for(const it of items){
     if(cancelled) break;
@@ -1129,10 +1142,7 @@ async function makeFilm(canvas, mime){
       videoGate(false);
       let img = null;
       if(it.kind === 'photo'){
-        hold();
-        img = new Image();
-        img.src = it.url;
-        try{ await img.decode(); }catch(err){ await waitEvent(img, 'load', 5000); }
+        img = photos[it.id];
       }
       const t0 = performance.now();
       const paint = () => {
