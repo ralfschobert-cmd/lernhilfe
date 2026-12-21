@@ -66,7 +66,13 @@
   .tools button:active{background:rgba(255,107,74,.15)}
   .tools button:disabled{opacity:.3}
   .gap{display:flex;justify-content:center;gap:8px;padding:6px 0}
-  .gap button{border:2px dashed var(--line);background:transparent;border-radius:14px;padding:6px 14px;color:var(--muted);font-size:.95rem;min-height:40px}
+  .gap button{border:2px dashed var(--line);background:transparent;border-radius:14px;padding:6px 10px;color:var(--muted);font-size:.9rem;min-height:40px}
+  .gap{transition:background .15s;border-radius:14px}
+  .gap.drop{background:rgba(255,107,74,.18);outline:3px solid var(--accent)}
+  .item{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+  .item.dragging{position:relative;z-index:30;box-shadow:0 14px 34px rgba(0,0,0,.35);opacity:.95;transition:none}
+  .thumb video,.thumb img{pointer-events:none}
+  .draghint{text-align:center;color:var(--muted);font-size:.9rem;margin:0 0 6px}
   .gap button:active{border-color:var(--accent);color:var(--accent)}
 
   .empty{text-align:center;color:var(--muted);font-size:1.15rem;padding:40px 10px}
@@ -277,24 +283,36 @@ function getDuration(file){
 function gapButton(index){
   const g = document.createElement('div');
   g.className = 'gap';
+  g.dataset.index = index;
+  const c = document.createElement('button');
+  c.textContent = '📹 Clips';
+  c.onclick = () => pickFiles(index);
   const b = document.createElement('button');
   b.textContent = '➕ Texttafel';
   b.onclick = () => editCard(null, index);
   const j = document.createElement('button');
   j.textContent = '🎺 Jingle';
   j.onclick = () => editJingle(null, index);
-  g.append(b, j);
+  g.append(c, b, j);
   return g;
 }
 
 function render(){
   const list = $('list');
   list.innerHTML = '';
+  if(items.length > 1){
+    const h = document.createElement('p');
+    h.className = 'draghint';
+    h.textContent = '✋ Tipp: Kärtchen lange drücken und an die richtige Stelle ziehen.';
+    list.appendChild(h);
+  }
   items.forEach((it, i) => {
     list.appendChild(gapButton(i));
 
     const el = document.createElement('div');
     el.className = 'item';
+    el.dataset.index = i;
+    enableDrag(el, i);
 
     const th = document.createElement('div');
     th.className = 'thumb';
@@ -387,6 +405,93 @@ async function clearAll(skipAsk){
   items.forEach(it => { if(it.url) URL.revokeObjectURL(it.url); dbDel(it.id); });
   items = [];
   $('msg').innerHTML = '<span class="ok">🧹 Alles gelöscht, Platz ist wieder frei.</span>';
+  render();
+}
+
+/* ---------- Verschieben per Gedrückthalten und Ziehen ---------- */
+const LONG_PRESS = 350;   // ms bis das Ziehen startet
+let drag = null;
+
+function enableDrag(el, index){
+  let timer = null, sx = 0, sy = 0;
+  const start = (x, y, target) => {
+    if(target.closest('button')) return;
+    sx = x; sy = y;
+    clearTimeout(timer);
+    timer = setTimeout(() => beginDrag(el, index, y), LONG_PRESS);
+  };
+  const early = (x, y) => {
+    if(timer && !drag && (Math.abs(x - sx) > 10 || Math.abs(y - sy) > 10)){ clearTimeout(timer); timer = null; }
+  };
+  const cancel = () => { clearTimeout(timer); timer = null; };
+  el.addEventListener('touchstart', e => { const t = e.touches[0]; start(t.clientX, t.clientY, e.target); }, {passive:true});
+  el.addEventListener('touchmove', e => { const t = e.touches[0]; early(t.clientX, t.clientY); }, {passive:true});
+  el.addEventListener('touchend', cancel);
+  el.addEventListener('touchcancel', cancel);
+  el.addEventListener('mousedown', e => { if(e.button === 0) start(e.clientX, e.clientY, e.target); });
+  el.addEventListener('mousemove', e => early(e.clientX, e.clientY));
+  el.addEventListener('mouseup', cancel);
+  el.addEventListener('contextmenu', e => e.preventDefault());
+}
+
+function beginDrag(el, index, y){
+  drag = {el, index, startY: y + window.scrollY, y, target: null, raf: 0};
+  el.classList.add('dragging');
+  document.addEventListener('touchmove', onDragTouch, {passive:false});
+  document.addEventListener('touchend', endDrag);
+  document.addEventListener('touchcancel', endDrag);
+  document.addEventListener('mousemove', onDragMouse);
+  document.addEventListener('mouseup', endDrag);
+  autoScroll();
+  updateDrag();
+}
+function onDragTouch(e){ e.preventDefault(); drag.y = e.touches[0].clientY; updateDrag(); }
+function onDragMouse(e){ e.preventDefault(); drag.y = e.clientY; updateDrag(); }
+
+function updateDrag(){
+  if(!drag) return;
+  const dy = drag.y + window.scrollY - drag.startY;
+  drag.el.style.transform = `translateY(${dy}px) scale(1.03)`;
+  // nächste Lücke zum Finger finden
+  let best = null, bestDist = Infinity;
+  document.querySelectorAll('#list .gap').forEach(g => {
+    const r = g.getBoundingClientRect();
+    const d = Math.abs(r.top + r.height / 2 - drag.y);
+    if(d < bestDist){ bestDist = d; best = g; }
+  });
+  document.querySelectorAll('#list .gap.drop').forEach(g => g.classList.remove('drop'));
+  const t = best ? +best.dataset.index : null;
+  drag.target = (t === drag.index || t === drag.index + 1) ? null : t;
+  if(drag.target != null) best.classList.add('drop');
+}
+
+function autoScroll(){
+  if(!drag) return;
+  const edge = 90, h = window.innerHeight;
+  let v = 0;
+  if(drag.y < edge) v = -Math.ceil((edge - drag.y) / 6);
+  else if(drag.y > h - edge - 80) v = Math.ceil((drag.y - (h - edge - 80)) / 6);
+  if(v){ window.scrollBy(0, v); updateDrag(); }
+  drag.raf = requestAnimationFrame(autoScroll);
+}
+
+function endDrag(){
+  if(!drag) return;
+  const {el, index, target, raf} = drag;
+  cancelAnimationFrame(raf);
+  drag = null;
+  document.removeEventListener('touchmove', onDragTouch);
+  document.removeEventListener('touchend', endDrag);
+  document.removeEventListener('touchcancel', endDrag);
+  document.removeEventListener('mousemove', onDragMouse);
+  document.removeEventListener('mouseup', endDrag);
+  el.classList.remove('dragging');
+  el.style.transform = '';
+  if(target != null){
+    const [it] = items.splice(index, 1);
+    items.splice(target > index ? target - 1 : target, 0, it);
+    saveOrder();
+  }
   render();
 }
 
@@ -590,14 +695,20 @@ function editJingle(it, insertAt){
 /* ---------- Videos & Fotos holen ---------- */
 $('clearBtn').onclick = () => clearAll(false);
 
-$('pick').onclick = () => {
+let insertAt = null;   // wohin neue Clips kommen (null = ans Ende)
+function pickFiles(at){
+  insertAt = at;
   $('msg').innerHTML = '<span class="busy">⏳ Clips aussuchen und auf „Hinzufügen“ tippen.<br>Dann bitte kurz warten, das Gerät bereitet die Videos vor. Nur einmal tippen!</span>';
+  if(at != null) $('msg').scrollIntoView({block:'center'});
   $('file').click();
-};
+}
+$('pick').onclick = () => pickFiles(null);
 
 $('file').onchange = async e => {
   const files = [...e.target.files];
   e.target.value = '';
+  let at = insertAt == null ? items.length : Math.min(insertAt, items.length);
+  insertAt = null;
   if(!files.length) return;
   const msg = $('msg');
   msg.innerHTML = '<span class="busy">Clips werden geprüft …</span>';
@@ -616,10 +727,12 @@ $('file').onchange = async e => {
     const it = { id:newId(), kind:isPhoto ? 'photo' : 'video', blob:f, name:f.name, duration:d,
                  start:0, end:d, caption:'', captionPos:'unten', added:Date.now(), pos:items.length,
                  url:URL.createObjectURL(f) };
-    items.push(it);
+    items.splice(at, 0, it);
+    at++;
     await dbPut(it);
     added++;
   }
+  saveOrder();
   render();
 
   const parts = [];
