@@ -210,7 +210,10 @@ function remove(id){
 }
 
 /* ---------- Videos holen ---------- */
-$('pick').onclick = () => $('file').click();
+$('pick').onclick = () => {
+  $('msg').innerHTML = '<span class="busy">⏳ Clips aussuchen und auf „Hinzufügen“ tippen.<br>Dann bitte kurz warten, das Gerät bereitet die Videos vor. Nur einmal tippen!</span>';
+  $('file').click();
+};
 
 $('file').onchange = async e => {
   const files = [...e.target.files];
