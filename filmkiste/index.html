@@ -325,7 +325,7 @@ function render(){
 
     const info = document.createElement('div');
     info.className = 'info';
-    const kindTxt = it.kind === 'video' ? '🎥 Video' : it.kind === 'photo' ? '📷 Foto'
+    const kindTxt = it.kind === 'video' ? (it.mute ? '🎥 Video 🔇' : '🎥 Video') : it.kind === 'photo' ? '📷 Foto'
       : it.kind === 'jingle' ? '🎺 Jingle · ' + ((STYLES[it.style] || {}).name || '') : '🪧 Texttafel';
     info.innerHTML = `<div class="top"><span class="num">${i+1}</span><span class="kind">${kindTxt}</span><span class="len">${fmt(lenOf(it))}</span>${sizeOf(it) ? `<span class="len">· ${mb(sizeOf(it))}</span>` : ''}</div>`;
 
@@ -339,6 +339,7 @@ function render(){
     add('⬆️', () => move(i, -1), i === 0);
     add('⬇️', () => move(i, 1), i === items.length - 1);
     if(it.kind === 'video') add('✂️ Kürzen', () => trim(it));
+    if(it.kind === 'video') add(it.mute ? '🔇 Ton aus' : '🔊 Ton an', () => { it.mute = !it.mute; dbPut(it); render(); });
     if(it.kind === 'card') add('✏️ Ändern', () => editCard(it));
     else if(it.kind === 'jingle') add('✏️ Ändern', () => editJingle(it));
     else add('💬 Text', () => editCaption(it));
@@ -1103,9 +1104,9 @@ async function makeFilm(canvas, mime){
       await waitEvent(eng, 'seeked', 5000);
       drawFit(ctx, eng, eng.videoWidth, eng.videoHeight);
       drawCaption(ctx, it.caption, it.captionPos);
-      videoGate(true);
+      videoGate(!it.mute);
       try{ await eng.play(); }catch(err){}
-      duck(true);
+      duck(!it.mute);
       begin();
       const t0 = performance.now();
       await new Promise(res => {
