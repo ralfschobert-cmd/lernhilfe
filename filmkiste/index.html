@@ -62,6 +62,9 @@
   .empty{text-align:center;color:var(--muted);font-size:1.15rem;padding:40px 10px}
   .empty span{font-size:3rem;display:block;margin-bottom:8px}
 
+  .storage{display:none;margin:14px 0 0;background:var(--card);border-radius:18px;box-shadow:var(--shadow);padding:14px}
+  .storage h3{margin:0 0 6px;font-size:1.2rem}
+  .storage p{margin:6px 0}
   .music{display:none;margin:18px 0 0;background:var(--card);border-radius:18px;box-shadow:var(--shadow);padding:14px}
   .music h3{margin:0 0 10px;font-size:1.2rem}
   .chips{display:flex;flex-wrap:wrap;gap:8px}
@@ -115,6 +118,12 @@
     <h3>🎵 Musik für den Film</h3>
     <div class="chips" id="musicChips"></div>
     <p class="hint">Antippen zum Reinhören. Bei Videos wird die Musik leiser, damit man euch versteht.</p>
+  </div>
+<div class="storage" id="storage">
+    <h3>💾 Speicher</h3>
+    <p id="storageInfo"></p>
+    <p class="hint">Die Originale bleiben in euren Fotos. Hier liegen nur Kopien für die Filmkiste.</p>
+    <button class="btn" id="clearBtn">🗑️ Alles löschen und neu anfangen</button>
   </div>
   <div class="empty" id="empty"><span>🍿</span>Noch keine Clips. Drück oben auf „Videos &amp; Fotos holen“!</div>
 </main>
@@ -185,6 +194,12 @@ function saveOrder(){
 /* ---------- Hilfen ---------- */
 const newId = () => Date.now() + '-' + Math.random().toString(36).slice(2,7);
 const fmt = s => (Math.round(s * 10) / 10).toFixed(1).replace('.', ',') + ' s';
+const mb = b => {
+  if(b >= 1e9) return (b / 1e9).toFixed(1).replace('.', ',') + ' GB';
+  if(b >= 1e7) return Math.round(b / 1e6) + ' MB';
+  return (b / 1e6).toFixed(1).replace('.', ',') + ' MB';
+};
+const sizeOf = it => (it.blob && it.blob.size) || 0;
 const esc = s => String(s || '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function lenOf(it){
   if(it.kind === 'video') return Math.max(0, it.end - it.start);
@@ -276,7 +291,7 @@ function render(){
     info.className = 'info';
     const kindTxt = it.kind === 'video' ? '🎥 Video' : it.kind === 'photo' ? '📷 Foto'
       : it.kind === 'jingle' ? '🎺 Jingle · ' + ((STYLES[it.style] || {}).name || '') : '🪧 Texttafel';
-    info.innerHTML = `<div class="top"><span class="num">${i+1}</span><span class="kind">${kindTxt}</span><span class="len">${fmt(lenOf(it))}</span></div>`;
+    info.innerHTML = `<div class="top"><span class="num">${i+1}</span><span class="kind">${kindTxt}</span><span class="len">${fmt(lenOf(it))}</span>${sizeOf(it) ? `<span class="len">· ${mb(sizeOf(it))}</span>` : ''}</div>`;
 
     const tools = document.createElement('div');
     tools.className = 'tools';
@@ -304,6 +319,33 @@ function render(){
   $('count').textContent = items.length ? `${items.length} ${items.length > 1 ? 'Teile' : 'Teil'} · Film dauert ${fmt(total)}` : '';
   $('makeBtn').disabled = !items.length;
   renderMusic();
+  renderStorage();
+}
+
+/* ---------- Speicher anzeigen und aufräumen ---------- */
+async function renderStorage(){
+  const box = $('storage');
+  box.style.display = items.length ? 'block' : 'none';
+  const used = items.reduce((s, it) => s + sizeOf(it), 0);
+  let line = `Die Clips in diesem Film belegen <b>${mb(used)}</b> auf diesem Gerät.`;
+  try{
+    if(navigator.storage && navigator.storage.estimate){
+      const e = await navigator.storage.estimate();
+      if(e.quota && e.usage != null){
+        const free = Math.max(0, e.quota - e.usage);
+        line += `<br><span class="hint">Für die Filmkiste noch verfügbar: etwa ${mb(free)}</span>`;
+      }
+    }
+  }catch(err){}
+  $('storageInfo').innerHTML = line;
+}
+
+async function clearAll(skipAsk){
+  if(!skipAsk && !confirm('Wirklich alle Clips, Texttafeln und Jingles löschen?\n\nDie Originale in deinen Fotos bleiben erhalten.')) return;
+  items.forEach(it => { if(it.url) URL.revokeObjectURL(it.url); dbDel(it.id); });
+  items = [];
+  $('msg').innerHTML = '<span class="ok">🧹 Alles gelöscht, Platz ist wieder frei.</span>';
+  render();
 }
 
 function move(i, dir){
@@ -504,6 +546,8 @@ function editJingle(it, insertAt){
 }
 
 /* ---------- Videos & Fotos holen ---------- */
+$('clearBtn').onclick = () => clearAll(false);
+
 $('pick').onclick = () => {
   $('msg').innerHTML = '<span class="busy">⏳ Clips aussuchen und auf „Hinzufügen“ tippen.<br>Dann bitte kurz warten, das Gerät bereitet die Videos vor. Nur einmal tippen!</span>';
   $('file').click();
@@ -1086,11 +1130,16 @@ function showResult(blob, name, type){
     <p class="hint">Mit „Speichern“ kannst du ihn in deine Fotos legen („Video sichern“) oder verschicken.</p>
     <div class="row">
       <button class="btn main" id="save">💾 Speichern</button>
+      <button class="btn" id="tidy">🧹 Clips löschen</button>
       <span style="flex:1"></span>
       <button class="btn" id="x">Schließen</button>
     </div>`);
   $('rv').src = url;
   $('x').onclick = () => { closeModal(); URL.revokeObjectURL(url); };
+  $('tidy').onclick = () => {
+    if(!confirm('Film schon gespeichert? Dann kannst du die Clips jetzt löschen und Platz freimachen.\n\nDie Originale in deinen Fotos bleiben erhalten.')) return;
+    closeModal(); URL.revokeObjectURL(url); clearAll(true);
+  };
   $('save').onclick = async () => {
     try{
       const file = new File([blob], name, {type});
