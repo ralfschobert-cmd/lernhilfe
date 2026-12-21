@@ -744,8 +744,12 @@ function ensureAudio(){
       const ctx = new AC();
       const dest = ctx.createMediaStreamDestination();
       const src = ctx.createMediaElementSource($('engine'));
-      src.connect(dest);
-      src.connect(ctx.destination);
+      // Ton der Videos geht über ein "Tor", das nur offen ist, während wirklich ein Video im Film läuft
+      const videoGain = ctx.createGain();
+      videoGain.gain.value = 0;
+      src.connect(videoGain);
+      videoGain.connect(dest);
+      videoGain.connect(ctx.destination);
       const musicBus = ctx.createGain();      // Lautstärke der Musik (wird bei Videos leiser)
       musicBus.gain.value = MUSIC_LEVEL;
       musicBus.connect(dest);
@@ -754,7 +758,7 @@ function ensureAudio(){
       jingleBus.gain.value = 0.8;
       jingleBus.connect(dest);
       jingleBus.connect(ctx.destination);
-      audio = {ctx, dest, musicBus, jingleBus};
+      audio = {ctx, dest, musicBus, jingleBus, videoGain};
     }
     audio.ctx.resume();
   }catch(err){ audio = null; }
@@ -932,6 +936,13 @@ function startMusic(key, target){
   };
 }
 
+function videoGate(open){
+  if(!audio) return;
+  const g = audio.videoGain.gain, t = audio.ctx.currentTime;
+  g.cancelScheduledValues(t);
+  g.setValueAtTime(open ? 1 : 0, t);
+}
+
 function setMusicLevel(v){
   if(!audio) return;
   const g = audio.musicBus.gain, t = audio.ctx.currentTime;
@@ -1030,7 +1041,9 @@ $('makeBtn').onclick = () => {
   const firstVideo = items.find(x => x.kind === 'video');
   if(firstVideo){
     eng.src = firstVideo.url;
+    if(audio) audio.videoGain.gain.value = 0;
     eng.play().then(() => eng.pause()).catch(() => {});
+    setTimeout(() => eng.pause(), 300);
   }
 
   makeFilm(canvas, mime);
@@ -1090,6 +1103,7 @@ async function makeFilm(canvas, mime){
       await waitEvent(eng, 'seeked', 5000);
       drawFit(ctx, eng, eng.videoWidth, eng.videoHeight);
       drawCaption(ctx, it.caption, it.captionPos);
+      videoGate(true);
       try{ await eng.play(); }catch(err){}
       duck(true);
       begin();
@@ -1107,8 +1121,11 @@ async function makeFilm(canvas, mime){
         requestAnimationFrame(step);
       });
       eng.pause();
+      videoGate(false);
       duck(false);
     }else{
+      if(!eng.paused) eng.pause();
+      videoGate(false);
       let img = null;
       if(it.kind === 'photo'){
         hold();
@@ -1142,6 +1159,8 @@ async function makeFilm(canvas, mime){
     done += len;
   }
 
+  eng.pause();
+  videoGate(false);
   if(started){
     if(canPause && rec.state === 'paused'){ try{ rec.resume(); }catch(e){} }
     if(music && !cancelled){ music.fadeOut(0.8); await new Promise(r => setTimeout(r, 900)); }
