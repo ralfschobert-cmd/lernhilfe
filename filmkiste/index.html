@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Filmkiste</title>
+<style>
+  :root{
+    --bg:#fff8ef; --card:#ffffff; --ink:#2b2140; --muted:#7a6f8a;
+    --accent:#ff6b4a; --accent2:#3bb3a6; --warn:#e8a200; --bad:#d64545;
+    --shadow:0 4px 14px rgba(43,33,64,.12);
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --bg:#1d1828; --card:#2a2438; --ink:#f4effa; --muted:#b3a9c4; --shadow:0 4px 14px rgba(0,0,0,.4);
+    }
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+  main{max-width:1000px;margin:0 auto;padding:20px 16px 60px}
+  header{text-align:center;margin:10px 0 24px}
+  h1{font-size:2.4rem;margin:0}
+  header p{margin:6px 0 0;color:var(--muted);font-size:1.1rem}
+
+  .upload{display:block;width:100%;max-width:520px;margin:0 auto 12px;padding:28px 20px;
+    border:none;border-radius:24px;background:var(--accent);color:#fff;font-size:1.6rem;font-weight:700;
+    box-shadow:var(--shadow);cursor:pointer;text-align:center}
+  .upload:active{transform:scale(.98)}
+  .upload small{display:block;font-size:1rem;font-weight:500;opacity:.9;margin-top:6px}
+  input[type=file]{display:none}
+
+  .msg{max-width:520px;margin:0 auto 20px;min-height:1.4em;text-align:center;font-size:1.1rem}
+  .msg .bad{color:var(--bad);font-weight:600}
+  .msg .ok{color:var(--accent2);font-weight:600}
+  .busy{color:var(--muted)}
+
+  .count{text-align:center;color:var(--muted);margin:0 0 14px;font-size:1.05rem}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:16px}
+  .clip{background:var(--card);border-radius:18px;box-shadow:var(--shadow);overflow:hidden;position:relative}
+  .clip video,.clip img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:#000;cursor:pointer}
+  .badge{position:absolute;top:8px;left:8px;background:rgba(0,0,0,.6);color:#fff;border-radius:10px;padding:2px 8px;font-size:.85rem}
+  .player img{max-width:100%;max-height:80vh;border-radius:12px;display:none}
+  .clip .row{display:flex;align-items:center;justify-content:space-between;padding:8px 10px}
+  .num{font-weight:700;font-size:1.1rem}
+  .dur{color:var(--muted);font-size:.95rem}
+  .del{border:none;background:transparent;font-size:1.4rem;cursor:pointer;padding:4px 6px;border-radius:10px}
+  .del:active{background:rgba(214,69,69,.15)}
+
+  .empty{text-align:center;color:var(--muted);font-size:1.15rem;padding:40px 10px}
+  .empty span{font-size:3rem;display:block;margin-bottom:8px}
+
+  .player{position:fixed;inset:0;background:rgba(0,0,0,.85);display:none;align-items:center;justify-content:center;padding:16px;z-index:10}
+  .player.open{display:flex}
+  .player video{max-width:100%;max-height:80vh;border-radius:12px;background:#000}
+  .player button{position:absolute;top:16px;right:16px;font-size:1.4rem;border:none;border-radius:50%;
+    width:52px;height:52px;background:#fff;color:#000;cursor:pointer}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>🎬 Filmkiste</h1>
+    <p>Sammle deine kurzen Clips für den nächsten Film</p>
+  </header>
+
+  <button class="upload" id="pick">📹 Videos &amp; Fotos holen<small>Videos höchstens 15 Sekunden · Fotos bleiben 3 Sekunden im Film</small></button>
+  <input type="file" id="file" accept="video/*,image/*" multiple>
+  <div class="msg" id="msg"></div>
+
+  <p class="count" id="count"></p>
+  <div class="grid" id="grid"></div>
+  <div class="empty" id="empty"><span>🍿</span>Noch keine Clips. Drück oben auf „Videos &amp; Fotos holen“!</div>
+</main>
+
+<div class="player" id="player">
+  <video id="pv" controls playsinline></video>
+  <img id="pi" alt="">
+  <button id="close" aria-label="Schließen">✕</button>
+</div>
+
+<script>
+const MAX_SECONDS = 15;     // erlaubte Länge pro Clip
+const TOLERANCE = 0.5;      // kleine Rundungsreserve
+const PHOTO_SECONDS = 3;    // so lange steht ein Foto später im Film
+
+const $ = id => document.getElementById(id);
+let clips = [];             // {id, blob, name, duration, added, url}
+let db = null;
+
+/* ---------- Speicher im Browser (IndexedDB) ---------- */
+function openDB(){
+  return new Promise(res => {
+    try{
+      const r = indexedDB.open('filmkiste', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('clips', {keyPath:'id'});
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => res(null);
+    }catch(e){ res(null); }
+  });
+}
+function dbAll(){
+  return new Promise(res => {
+    if(!db) return res([]);
+    try{
+      const q = db.transaction('clips').objectStore('clips').getAll();
+      q.onsuccess = () => res(q.result || []);
+      q.onerror = () => res([]);
+    }catch(e){ res([]); }
+  });
+}
+function dbPut(c){
+  return new Promise(res => {
+    if(!db) return res(false);
+    try{
+      const {url, ...rest} = c;
+      const t = db.transaction('clips','readwrite');
+      t.objectStore('clips').put(rest);
+      t.oncomplete = () => res(true);
+      t.onerror = () => res(false);
+    }catch(e){ res(false); }
+  });
+}
+function dbDel(id){
+  if(!db) return;
+  try{ db.transaction('clips','readwrite').objectStore('clips').delete(id); }catch(e){}
+}
+
+/* ---------- Länge eines Videos auslesen ---------- */
+function getDuration(file){
+  return new Promise(res => {
+    const v = document.createElement('video');
+    const url = URL.createObjectURL(file);
+    let done = false;
+    const finish = d => { if(done) return; done = true; URL.revokeObjectURL(url); res(d); };
+    v.preload = 'metadata';
+    v.muted = true;
+    v.onloadedmetadata = () => {
+      if(isFinite(v.duration)) return finish(v.duration);
+      // manche Geräte kennen die Länge erst nach einem Sprung ans Ende
+      v.currentTime = 1e7;
+      v.ontimeupdate = () => { v.ontimeupdate = null; finish(v.duration); };
+    };
+    v.onerror = () => finish(NaN);
+    setTimeout(() => finish(NaN), 15000);
+    v.src = url;
+  });
+}
+
+/* ---------- Anzeige ---------- */
+function fmt(s){ return s.toFixed(1).replace('.', ',') + ' s'; }
+
+function render(){
+  const g = $('grid');
+  g.innerHTML = '';
+  clips.forEach((c, i) => {
+    const el = document.createElement('div');
+    el.className = 'clip';
+    const isPhoto = c.kind === 'photo';
+    let v;
+    if(isPhoto){
+      v = document.createElement('img');
+      v.src = c.url;
+    }else{
+      v = document.createElement('video');
+      v.src = c.url + '#t=0.1';
+      v.muted = true; v.playsInline = true; v.preload = 'metadata';
+    }
+    v.onclick = () => play(c);
+    const badge = document.createElement('span');
+    badge.className = 'badge';
+    badge.textContent = isPhoto ? '📷 Foto' : '🎥 Video';
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.innerHTML = `<span class="num">${i+1}</span><span class="dur">${fmt(c.duration)}</span>`;
+    const del = document.createElement('button');
+    del.className = 'del'; del.textContent = '🗑️'; del.title = 'Clip löschen';
+    del.onclick = () => remove(c.id);
+    row.appendChild(del);
+    el.append(v, badge, row);
+    g.appendChild(el);
+  });
+  $('empty').style.display = clips.length ? 'none' : 'block';
+  const total = clips.reduce((s, c) => s + c.duration, 0);
+  $('count').textContent = clips.length
+    ? `${clips.length} Clip${clips.length > 1 ? 's' : ''} · zusammen ${fmt(total)}`
+    : '';
+}
+
+function play(c){
+  const isPhoto = c.kind === 'photo';
+  $('pv').style.display = isPhoto ? 'none' : 'block';
+  $('pi').style.display = isPhoto ? 'block' : 'none';
+  if(isPhoto){ $('pi').src = c.url; }
+  else { $('pv').src = c.url; $('pv').play().catch(()=>{}); }
+  $('player').classList.add('open');
+}
+$('close').onclick = () => {
+  $('pv').pause(); $('pv').removeAttribute('src'); $('pi').removeAttribute('src');
+  $('player').classList.remove('open');
+};
+
+function remove(id){
+  if(!confirm('Diesen Clip wirklich löschen?')) return;
+  const c = clips.find(x => x.id === id);
+  if(c) URL.revokeObjectURL(c.url);
+  clips = clips.filter(x => x.id !== id);
+  dbDel(id);
+  render();
+}
+
+/* ---------- Videos holen ---------- */
+$('pick').onclick = () => $('file').click();
+
+$('file').onchange = async e => {
+  const files = [...e.target.files];
+  e.target.value = '';
+  if(!files.length) return;
+  const msg = $('msg');
+  msg.innerHTML = '<span class="busy">Clips werden geprüft …</span>';
+
+  let added = 0, tooLong = 0, broken = 0;
+  for(const f of files){
+    const isPhoto = (f.type || '').startsWith('image/') || /\.(jpe?g|png|heic|heif|webp|gif)$/i.test(f.name);
+    let d;
+    if(isPhoto){
+      d = PHOTO_SECONDS;
+    }else{
+      d = await getDuration(f);
+      if(!isFinite(d)){ broken++; continue; }
+      if(d > MAX_SECONDS + TOLERANCE){ tooLong++; continue; }
+    }
+    const c = { id: Date.now() + '-' + Math.random().toString(36).slice(2,7),
+                kind: isPhoto ? 'photo' : 'video',
+                blob: f, name: f.name, duration: d, added: Date.now(),
+                url: URL.createObjectURL(f) };
+    clips.push(c);
+    await dbPut(c);
+    added++;
+  }
+  render();
+
+  const parts = [];
+  if(added) parts.push(`<span class="ok">✅ ${added} ${added > 1 ? 'Clips' : 'Clip'} dazu!</span>`);
+  if(tooLong) parts.push(`<span class="bad">⏱️ ${tooLong} ${tooLong > 1 ? 'Videos sind' : 'Video ist'} zu lang. Bitte nur Clips bis ${MAX_SECONDS} Sekunden.</span>`);
+  if(broken) parts.push(`<span class="bad">😕 ${broken} Datei${broken > 1 ? 'en' : ''} konnte ich nicht lesen.</span>`);
+  msg.innerHTML = parts.join('<br>');
+};
+
+/* ---------- Start ---------- */
+(async () => {
+  db = await openDB();
+  const saved = await dbAll();
+  saved.sort((a, b) => a.added - b.added);
+  clips = saved.map(c => ({...c, url: URL.createObjectURL(c.blob)}));
+  render();
+})();
+</script>
+</body>
+</html>
