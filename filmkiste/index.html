@@ -22,6 +22,12 @@
   header p{margin:6px 0 0;color:var(--muted);font-size:1.1rem}
   .projbar{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:14px}
   .projname,.projnew{border:2px solid var(--line);background:var(--card);border-radius:14px;padding:10px 16px;font-size:1.1rem;min-height:48px;box-shadow:var(--shadow)}
+  .projfmt{border:2px solid var(--line);background:transparent;border-radius:14px;padding:10px 12px;font-size:1rem;min-height:48px;color:var(--muted)}
+  .fmtpick .btn{flex:1;font-size:1.1rem;line-height:1.3;padding:14px}
+  .fmtpick small{font-weight:500;color:var(--muted)}
+  .fmtbox{display:block;margin:0 auto 8px;border:3px solid currentColor;border-radius:6px}
+  .fmtbox.q{width:64px;height:36px} .fmtbox.h{width:28px;height:50px}
+  body.hoch .thumb{flex-basis:84px;width:84px;aspect-ratio:9/16}
   .projname{font-weight:800;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .plist{display:flex;flex-direction:column;gap:10px;margin-top:12px}
   .prow{display:flex;align-items:center;gap:8px;border:2px solid var(--line);border-radius:16px;padding:10px}
@@ -124,6 +130,7 @@
     <p>Sammle Clips, bring sie in Reihenfolge, mach einen Film</p>
     <div class="projbar">
       <button class="projname" id="projBtn">📁 <span id="projName">…</span> ▾</button>
+      <button class="projfmt" id="projFmt"></button>
       <button class="projnew" id="newBtn">➕ Neuer Film</button>
     </div>
   </header>
@@ -160,7 +167,9 @@ const PHOTO_SECONDS = 3;    // so lange steht ein Foto im Film
 const CARD_SECONDS = 3;     // so lange steht eine Texttafel im Film
 const JINGLE_SECONDS = 4;   // so lange dauert ein Jingle
 const MIN_CLIP = 1;         // kürzer darf ein gekürzter Clip nicht werden
-const W = 1280, H = 720;    // Filmgröße
+let W = 1280, H = 720;      // Filmgröße (wird pro Film auf quer oder hoch gesetzt)
+const FORMATS = { quer:{w:1280, h:720, label:'📺 Querformat', name:'Querformat'}, hoch:{w:720, h:1280, label:'📱 Hochformat', name:'Hochformat'} };
+const fmtOf = p => (p && FORMATS[p.format]) ? p.format : 'quer';
 const COLORS = [
   {bg:'#ff6b4a', fg:'#ffffff'}, {bg:'#3bb3a6', fg:'#ffffff'}, {bg:'#5b5fc7', fg:'#ffffff'},
   {bg:'#ffd23f', fg:'#2b2140'}, {bg:'#1f1a2b', fg:'#ffffff'}
@@ -317,10 +326,11 @@ function render(){
     const th = document.createElement('div');
     th.className = 'thumb';
     if(it.kind === 'video'){
-      const v = document.createElement('video');
-      v.src = it.url + '#t=' + (it.start + 0.1).toFixed(1);
-      v.muted = true; v.playsInline = true; v.preload = 'metadata';
-      th.appendChild(v);
+      const im = document.createElement('img');
+      im.alt = '';
+      if(it.thumb){ im.src = thumbUrl(it); }
+      else { im.className = 'loading'; queueThumb(it); }
+      th.appendChild(im);
     }else if(it.kind === 'photo'){
       const im = document.createElement('img');
       im.src = it.url; im.alt = '';
@@ -406,6 +416,52 @@ async function clearAll(skipAsk){
   items = [];
   $('msg').innerHTML = '<span class="ok">🧹 Alles gelöscht, Platz ist wieder frei.</span>';
   render();
+}
+
+/* ---------- Vorschaubilder für Videos ---------- */
+const thumbUrls = new Map();
+function thumbUrl(it){
+  const key = it.id + ':' + (it.thumbAt || 0);
+  if(!thumbUrls.has(key)) thumbUrls.set(key, URL.createObjectURL(it.thumb));
+  return thumbUrls.get(key);
+}
+let thumbQueue = [], thumbBusy = false;
+function queueThumb(it){
+  if(!thumbQueue.includes(it)) thumbQueue.push(it);
+  if(!thumbBusy) nextThumb();
+}
+async function nextThumb(){
+  const it = thumbQueue.shift();
+  if(!it){ thumbBusy = false; return; }
+  thumbBusy = true;
+  try{
+    const blob = await grabFrame(it.url, (it.start || 0) + 0.1);
+    if(blob){ it.thumb = blob; it.thumbAt = it.start || 0; dbPut(it); if(!drag) render(); }
+  }catch(e){}
+  nextThumb();
+}
+function grabFrame(url, t){
+  return new Promise(async res => {
+    const v = document.createElement('video');
+    v.muted = true; v.playsInline = true; v.preload = 'auto';
+    v.setAttribute('muted', ''); v.setAttribute('playsinline', '');
+    v.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none';
+    document.body.appendChild(v);
+    const done = b => { v.pause(); v.removeAttribute('src'); v.load(); v.remove(); res(b); };
+    v.src = url;
+    if(!(await waitEvent(v, 'loadeddata', 10000))){
+      try{ await v.play(); v.pause(); }catch(e){}           // iPhone braucht manchmal einen Anstoß
+      if(v.readyState < 2) await waitEvent(v, 'loadeddata', 5000);
+    }
+    v.currentTime = Math.min(t, (v.duration || t + 1) - 0.05);
+    await waitEvent(v, 'seeked', 5000);
+    if(!v.videoWidth) return done(null);
+    const c = document.createElement('canvas');
+    const sc = 320 / Math.max(v.videoWidth, v.videoHeight);
+    c.width = Math.round(v.videoWidth * sc); c.height = Math.round(v.videoHeight * sc);
+    c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+    c.toBlob(b => done(b), 'image/jpeg', 0.8);
+  });
 }
 
 /* ---------- Verschieben per Gedrückthalten und Ziehen ---------- */
@@ -568,7 +624,12 @@ function trim(it){
   $('play').onclick = () => { v.muted = false; v.currentTime = s; v.play().catch(()=>{}); };
   v.ontimeupdate = () => { if(!v.paused && v.currentTime >= e) v.pause(); };
   $('x').onclick = closeModal;
-  $('ok').onclick = () => { it.start = s; it.end = e; dbPut(it); closeModal(); render(); };
+  $('ok').onclick = () => {
+    const moved = Math.abs((it.start || 0) - s) > 0.05;
+    it.start = s; it.end = e;
+    if(moved){ it.thumb = null; }
+    dbPut(it); closeModal(); render();
+  };
 }
 
 /* Text im Bild */
@@ -756,12 +817,30 @@ function wrapLines(ctx, text, maxW){
   return lines;
 }
 
+let blurA = null, blurB = null;
 function drawFit(ctx, src, sw, sh){
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, W, H);
   if(!sw || !sh) return;
   const sc = Math.min(W / sw, H / sh);
   const dw = sw * sc, dh = sh * sc;
+  // Passt das Bild nicht genau ins Format? Dann das Bild selbst unscharf und vergrößert in den Hintergrund
+  if(W - dw > 4 || H - dh > 4){
+    if(!blurA){ blurA = document.createElement('canvas'); blurB = document.createElement('canvas'); }
+    const aw = 24, ah = Math.max(2, Math.round(24 * H / W));
+    const bw = 96, bh = Math.max(4, Math.round(96 * H / W));
+    if(blurA.width !== aw || blurA.height !== ah){ blurA.width = aw; blurA.height = ah; blurB.width = bw; blurB.height = bh; }
+    const cs = Math.max(W / sw, H / sh);               // Ausschnitt, der das ganze Format füllt
+    const cw = W / cs, ch = H / cs;
+    const a = blurA.getContext('2d'), b = blurB.getContext('2d');
+    a.imageSmoothingEnabled = b.imageSmoothingEnabled = true;
+    a.drawImage(src, (sw - cw) / 2, (sh - ch) / 2, cw, ch, 0, 0, aw, ah);
+    b.drawImage(blurA, 0, 0, bw, bh);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(blurB, -W * 0.04, -H * 0.04, W * 1.08, H * 1.08);
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.fillRect(0, 0, W, H);
+  }
   ctx.drawImage(src, (W - dw) / 2, (H - dh) / 2, dw, dh);
 }
 
@@ -1147,6 +1226,7 @@ function renderMusic(){
 $('makeBtn').onclick = () => {
   const mime = pickMime();
   const canvas = document.createElement('canvas');
+  W = FORMATS[fmtOf(current)].w; H = FORMATS[fmtOf(current)].h;
   canvas.width = W; canvas.height = H;
   if(mime === null || !canvas.captureStream){
     alert('Dieser Browser kann leider keinen Film machen. Probier es mit Safari oder Chrome in einer neueren Version.');
@@ -1347,6 +1427,8 @@ async function openProject(p){
   rememberCurrent();
   musicChoice = STYLES[p.music] ? p.music : 'none';
   $('projName').textContent = p.name;
+  $('projFmt').textContent = FORMATS[fmtOf(p)].label;
+  document.body.classList.toggle('hoch', fmtOf(p) === 'hoch');
   $('msg').innerHTML = '';
   const all = await dbAll();
   const mine = all.filter(c => c.project === p.id);
@@ -1365,8 +1447,8 @@ async function openProject(p){
   render();
 }
 
-function newProject(name){
-  const p = {id:newId(), name, created:Date.now(), updated:Date.now(), music:'none'};
+function newProject(name, format){
+  const p = {id:newId(), name, created:Date.now(), updated:Date.now(), music:'none', format: format || 'quer'};
   pPut(p);
   return p;
 }
@@ -1387,7 +1469,32 @@ function askName(title, value, onOk){
   };
 }
 
-$('newBtn').onclick = () => askName('➕ Neuer Film', '', name => openProject(newProject(name)));
+function askNewFilm(){
+  let format = 'quer';
+  openModal(`<h2>➕ Neuer Film</h2>
+    <input type="text" id="pnm" maxlength="40" placeholder="z. B. Kochshow mit Lena">
+    <p class="hint" style="margin-top:14px">Wie soll der Film aussehen? Das gilt für den ganzen Film und lässt sich später nicht mehr ändern.</p>
+    <div class="row fmtpick">
+      <button class="btn" id="fq"><span class="fmtbox q"></span>Quer<br><small>wie Fernseher</small></button>
+      <button class="btn" id="fh"><span class="fmtbox h"></span>Hoch<br><small>wie Handy</small></button>
+    </div>
+    <div class="row"><span style="flex:1"></span>
+      <button class="btn" id="x">Abbrechen</button>
+      <button class="btn ok" id="ok">Los geht's</button>
+    </div>`);
+  const mark = () => { $('fq').classList.toggle('sel', format === 'quer'); $('fh').classList.toggle('sel', format === 'hoch'); };
+  mark();
+  $('fq').onclick = () => { format = 'quer'; mark(); };
+  $('fh').onclick = () => { format = 'hoch'; mark(); };
+  $('x').onclick = closeModal;
+  $('ok').onclick = () => {
+    const v = $('pnm').value.trim();
+    if(!v){ $('pnm').focus(); return; }
+    closeModal(); openProject(newProject(v, format));
+  };
+}
+$('newBtn').onclick = askNewFilm;
+$('projFmt').onclick = () => alert(`Dieser Film ist im ${FORMATS[fmtOf(current)].name}. Das Format wird beim Anlegen festgelegt. Für das andere Format einfach einen neuen Film anlegen.`);
 
 async function showProjects(){
   const [projects, all] = await Promise.all([dbAll('projects'), dbAll()]);
@@ -1397,7 +1504,7 @@ async function showProjects(){
     <div class="plist" id="pl"></div>
     <div class="row"><span style="flex:1"></span><button class="btn" id="x">Schließen</button></div>`);
   $('x').onclick = closeModal;
-  $('pn').onclick = () => askName('➕ Neuer Film', '', name => openProject(newProject(name)));
+  $('pn').onclick = askNewFilm;
   const pl = $('pl');
   projects.forEach(p => {
     const mine = all.filter(c => c.project === p.id);
