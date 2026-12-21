@@ -55,7 +55,7 @@
   .tools button{border:1px solid var(--line);background:transparent;border-radius:12px;padding:8px 10px;font-size:1rem;min-height:44px}
   .tools button:active{background:rgba(255,107,74,.15)}
   .tools button:disabled{opacity:.3}
-  .gap{display:flex;justify-content:center;padding:6px 0}
+  .gap{display:flex;justify-content:center;gap:8px;padding:6px 0}
   .gap button{border:2px dashed var(--line);background:transparent;border-radius:14px;padding:6px 14px;color:var(--muted);font-size:.95rem;min-height:40px}
   .gap button:active{border-color:var(--accent);color:var(--accent)}
 
@@ -129,6 +129,7 @@ const MAX_SECONDS = 20;     // erlaubte Länge pro Clip
 const TOLERANCE = 0.5;      // kleine Rundungsreserve
 const PHOTO_SECONDS = 3;    // so lange steht ein Foto im Film
 const CARD_SECONDS = 3;     // so lange steht eine Texttafel im Film
+const JINGLE_SECONDS = 4;   // so lange dauert ein Jingle
 const MIN_CLIP = 1;         // kürzer darf ein gekürzter Clip nicht werden
 const W = 1280, H = 720;    // Filmgröße
 const COLORS = [
@@ -188,6 +189,7 @@ const esc = s => String(s || '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;
 function lenOf(it){
   if(it.kind === 'video') return Math.max(0, it.end - it.start);
   if(it.kind === 'photo') return PHOTO_SECONDS;
+  if(it.kind === 'jingle') return JINGLE_SECONDS;
   return CARD_SECONDS;
 }
 function waitEvent(el, ev, ms){
@@ -225,9 +227,12 @@ function gapButton(index){
   const g = document.createElement('div');
   g.className = 'gap';
   const b = document.createElement('button');
-  b.textContent = '➕ Texttafel hier';
+  b.textContent = '➕ Texttafel';
   b.onclick = () => editCard(null, index);
-  g.appendChild(b);
+  const j = document.createElement('button');
+  j.textContent = '🎺 Jingle';
+  j.onclick = () => editJingle(null, index);
+  g.append(b, j);
   return g;
 }
 
@@ -256,10 +261,10 @@ function render(){
       const t = document.createElement('div');
       t.className = 'tafel';
       t.style.background = c.bg; t.style.color = c.fg;
-      t.textContent = it.text || '…';
+      t.textContent = (it.kind === 'jingle' ? '🎺 ' : '') + (it.text || '…');
       th.appendChild(t);
     }
-    if(it.caption && it.kind !== 'card'){
+    if(it.caption && it.kind !== 'card' && it.kind !== 'jingle'){
       const cap = document.createElement('div');
       cap.className = 'cap ' + (it.captionPos === 'oben' ? 'oben' : 'unten');
       cap.textContent = it.caption;
@@ -269,7 +274,8 @@ function render(){
 
     const info = document.createElement('div');
     info.className = 'info';
-    const kindTxt = it.kind === 'video' ? '🎥 Video' : it.kind === 'photo' ? '📷 Foto' : '🪧 Texttafel';
+    const kindTxt = it.kind === 'video' ? '🎥 Video' : it.kind === 'photo' ? '📷 Foto'
+      : it.kind === 'jingle' ? '🎺 Jingle · ' + ((STYLES[it.style] || {}).name || '') : '🪧 Texttafel';
     info.innerHTML = `<div class="top"><span class="num">${i+1}</span><span class="kind">${kindTxt}</span><span class="len">${fmt(lenOf(it))}</span></div>`;
 
     const tools = document.createElement('div');
@@ -283,6 +289,7 @@ function render(){
     add('⬇️', () => move(i, 1), i === items.length - 1);
     if(it.kind === 'video') add('✂️ Kürzen', () => trim(it));
     if(it.kind === 'card') add('✏️ Ändern', () => editCard(it));
+    else if(it.kind === 'jingle') add('✏️ Ändern', () => editJingle(it));
     else add('💬 Text', () => editCaption(it));
     add('🗑️', () => remove(it));
     info.appendChild(tools);
@@ -307,7 +314,7 @@ function move(i, dir){
 }
 
 function remove(it){
-  const what = it.kind === 'card' ? 'diese Texttafel' : 'diesen Clip';
+  const what = it.kind === 'card' ? 'diese Texttafel' : it.kind === 'jingle' ? 'diesen Jingle' : 'diesen Clip';
   if(!confirm(`Willst du ${what} wirklich löschen?`)) return;
   if(it.url) URL.revokeObjectURL(it.url);
   items = items.filter(x => x !== it);
@@ -328,6 +335,7 @@ function closeModal(){
 
 function preview(it){
   if(it.kind === 'card'){ editCard(it); return; }
+  if(it.kind === 'jingle'){ editJingle(it); return; }
   openModal(`<h2>${it.kind === 'video' ? '🎥 Video' : '📷 Foto'}</h2>
     ${it.kind === 'video' ? '<video id="pv" playsinline controls></video>' : `<img src="${it.url}" alt="">`}
     <div class="row"><button class="btn" id="x">Schließen</button></div>`);
@@ -440,6 +448,61 @@ function editCard(it, insertAt){
   };
 }
 
+/* Jingle anlegen oder ändern */
+function editJingle(it, insertAt){
+  const isNew = !it;
+  let color = isNew ? 4 : (it.color || 0);
+  let style = isNew ? 'nachrichten' : (it.style || 'nachrichten');
+  openModal(`<h2>🎺 Jingle</h2>
+    <input type="text" id="ct" maxlength="40" placeholder="Titel, z. B. Kochen mit Lena">
+    <p class="hint">Der Titel fliegt mit Musik rein, 4 Sekunden lang. Gut für den Anfang oder das Ende.</p>
+    <div class="row chips" id="js"></div>
+    <div class="row" id="sw"></div>
+    <div class="row">
+      ${isNew ? '' : '<button class="btn" id="del">🗑️ Löschen</button>'}
+      <span style="flex:1"></span>
+      <button class="btn" id="x">Abbrechen</button>
+      <button class="btn ok" id="ok">Fertig</button>
+    </div>`);
+  $('ct').value = isNew ? '' : (it.text || '');
+  const js = $('js');
+  Object.keys(STYLES).forEach(k => {
+    const b = document.createElement('button');
+    b.className = 'chip'; b.textContent = STYLES[k].name; b.dataset.k = k;
+    b.onclick = () => {
+      style = k; markS();
+      stopPreview();
+      if(ensureAudio()){ const j = playJingle(k, JINGLE_SECONDS); previewMusic = j; }
+    };
+    js.appendChild(b);
+  });
+  const markS = () => [...js.children].forEach(b => b.classList.toggle('sel', b.dataset.k === style));
+  markS();
+  const sw = $('sw');
+  COLORS.forEach((c, i) => {
+    const b = document.createElement('button');
+    b.className = 'swatch'; b.style.background = c.bg; b.setAttribute('aria-label', 'Farbe ' + (i+1));
+    b.onclick = () => { color = i; markC(); };
+    sw.appendChild(b);
+  });
+  const markC = () => [...sw.children].forEach((b, i) => b.classList.toggle('sel', i === color));
+  markC();
+  const close = () => { stopPreview(); closeModal(); };
+  $('x').onclick = close;
+  if(!isNew) $('del').onclick = () => { close(); remove(it); };
+  $('ok').onclick = () => {
+    const text = $('ct').value.trim();
+    if(!text){ $('ct').focus(); return; }
+    if(isNew){
+      items.splice(insertAt, 0, {id:newId(), kind:'jingle', text, color, style, added:Date.now(), pos:0});
+      saveOrder();
+    }else{
+      it.text = text; it.color = color; it.style = style; dbPut(it);
+    }
+    close(); render();
+  };
+}
+
 /* ---------- Videos & Fotos holen ---------- */
 $('pick').onclick = () => {
   $('msg').innerHTML = '<span class="busy">⏳ Clips aussuchen und auf „Hinzufügen“ tippen.<br>Dann bitte kurz warten, das Gerät bereitet die Videos vor. Nur einmal tippen!</span>';
@@ -537,6 +600,46 @@ function drawCard(ctx, it){
   lines.forEach((l, i) => ctx.fillText(l, W / 2, y0 + i * lh));
 }
 
+function drawJingle(ctx, it, s){
+  const c = COLORS[it.color] || COLORS[0];
+  ctx.fillStyle = c.bg;
+  ctx.fillRect(0, 0, W, H);
+  // bewegte Streifen im Hintergrund
+  ctx.save();
+  ctx.globalAlpha = 0.12;
+  ctx.fillStyle = c.fg;
+  const off = (s * 160) % 160;
+  ctx.translate(W / 2, H / 2); ctx.rotate(-0.35); ctx.translate(-W, -H);
+  for(let x = -160; x < W * 2 + 160; x += 160) ctx.fillRect(x + off, 0, 70, H * 2);
+  ctx.restore();
+  // Titel fliegt rein
+  const p = Math.min(1, s / 0.45);
+  const ease = 1 - Math.pow(1 - p, 3);
+  const out = Math.max(0, (s - (JINGLE_SECONDS - 0.35)) / 0.35);
+  const sc = 0.6 + 0.4 * ease + 0.04 * Math.sin(s * 3);
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, p * 1.5) * (1 - out);
+  ctx.translate(W / 2, H / 2);
+  ctx.scale(sc, sc);
+  let size = 110, lines;
+  for(;;){
+    ctx.font = `900 ${size}px system-ui, -apple-system, sans-serif`;
+    lines = wrapLines(ctx, it.text, W - 200);
+    if(lines.length * size * 1.15 <= H - 260 || size <= 48) break;
+    size -= 6;
+  }
+  const lh = size * 1.15, y0 = -(lines.length * lh) / 2 + lh / 2 - 20;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  lines.forEach((l, i) => ctx.fillText(l, 5, y0 + i * lh + 6));
+  ctx.fillStyle = c.fg;
+  lines.forEach((l, i) => ctx.fillText(l, 0, y0 + i * lh));
+  // Balken darunter
+  const bw = (W * 0.5) * Math.min(1, Math.max(0, (s - 0.2) / 0.5));
+  ctx.fillRect(-bw / 2, y0 + lines.length * lh - lh / 2 + 18, bw, 12);
+  ctx.restore();
+}
+
 function pickMime(){
   if(typeof MediaRecorder === 'undefined') return null;
   const list = ['video/mp4;codecs=avc1,mp4a', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
@@ -562,7 +665,11 @@ function ensureAudio(){
       musicBus.gain.value = MUSIC_LEVEL;
       musicBus.connect(dest);
       musicBus.connect(ctx.destination);
-      audio = {ctx, dest, musicBus};
+      const jingleBus = ctx.createGain();     // Jingles laufen immer in voller Lautstärke
+      jingleBus.gain.value = 0.8;
+      jingleBus.connect(dest);
+      jingleBus.connect(ctx.destination);
+      audio = {ctx, dest, musicBus, jingleBus};
     }
     audio.ctx.resume();
   }catch(err){ audio = null; }
@@ -641,7 +748,7 @@ function noise(ctx){
   return noiseBuf;
 }
 
-function startMusic(key){
+function startMusic(key, target){
   const st = STYLES[key];
   if(!st || !audio) return null;
   const ctx = audio.ctx;
@@ -653,7 +760,7 @@ function startMusic(key){
   const mix = ctx.createGain();
   const pump = ctx.createGain();
   mix.connect(comp); comp.connect(pump); pump.connect(out);
-  out.connect(audio.musicBus);
+  out.connect(target || audio.musicBus);
   const delay = ctx.createDelay(1), fb = ctx.createGain(), wet = ctx.createGain(), dlf = ctx.createBiquadFilter();
   delay.delayTime.value = 60 / st.bpm * 0.75;   // punktierte Achtel
   fb.gain.value = 0.32; wet.gain.value = st.pad ? 0.35 : 0.22;
@@ -740,6 +847,47 @@ function startMusic(key){
       setTimeout(() => { try{ out.disconnect(); }catch(e){} }, 400);
     }
   };
+}
+
+function setMusicLevel(v){
+  if(!audio) return;
+  const g = audio.musicBus.gain, t = audio.ctx.currentTime;
+  g.cancelScheduledValues(t);
+  g.setTargetAtTime(v, t, 0.12);
+}
+
+/* Jingle: kurzer Musik-Auftakt mit Knall am Anfang und Schlussakkord */
+function playJingle(key, dur){
+  if(!audio || !STYLES[key]) return null;
+  const ctx = audio.ctx, st = STYLES[key], bus = audio.jingleBus;
+  const t0 = ctx.currentTime + 0.03;
+  const stab = (t, hold) => {
+    const chord = st.chords[0];
+    const g = ctx.createGain(), f = ctx.createBiquadFilter();
+    f.type = 'lowpass'; f.frequency.setValueAtTime(5000, t); f.frequency.exponentialRampToValueAtTime(900, t + hold);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.22, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + hold);
+    f.connect(g); g.connect(bus);
+    [...chord.map(n => n + 12), chord[0], chord[0] - 12].forEach((n, i) => {
+      ['sawtooth', 'triangle'].forEach(type => {
+        const o = ctx.createOscillator(); o.type = type; o.frequency.value = mtof(n);
+        o.detune.value = (i % 2 ? 7 : -7); o.connect(f); o.start(t); o.stop(t + hold + 0.05);
+      });
+    });
+    const k = ctx.createOscillator(), kg = ctx.createGain();     // dicker Schlag
+    k.frequency.setValueAtTime(120, t); k.frequency.exponentialRampToValueAtTime(35, t + 0.3);
+    kg.gain.setValueAtTime(0.9, t); kg.gain.exponentialRampToValueAtTime(0.0001, t + 0.4);
+    k.connect(kg); kg.connect(bus); k.start(t); k.stop(t + 0.45);
+    const n = ctx.createBufferSource(), nf = ctx.createBiquadFilter(), ng = ctx.createGain();   // Becken
+    n.buffer = noise(ctx); n.loop = true;
+    nf.type = 'highpass'; nf.frequency.value = 5000;
+    ng.gain.setValueAtTime(0.25, t); ng.gain.exponentialRampToValueAtTime(0.0001, t + Math.min(1.5, hold));
+    n.connect(nf); nf.connect(ng); ng.connect(bus); n.start(t); n.stop(t + Math.min(1.5, hold) + 0.05);
+  };
+  stab(t0, 0.6);
+  const loop = startMusic(key, bus);
+  setTimeout(() => { if(loop) loop.fadeOut(0.25); }, Math.max(0, (dur - 1.0) * 1000));
+  stab(t0 + dur - 0.95, 1.1);
+  return { stop(){ if(loop) loop.stop(); } };
 }
 
 function duck(on){
@@ -885,13 +1033,16 @@ async function makeFilm(canvas, mime){
         img.src = it.url;
         try{ await img.decode(); }catch(err){ await waitEvent(img, 'load', 5000); }
       }
+      const t0 = performance.now();
       const paint = () => {
         if(img){ drawFit(ctx, img, img.naturalWidth, img.naturalHeight); drawCaption(ctx, it.caption, it.captionPos); }
+        else if(it.kind === 'jingle') drawJingle(ctx, it, (performance.now() - t0) / 1000);
         else drawCard(ctx, it);
       };
       paint();
       begin();
-      const t0 = performance.now();
+      let jingle = null;
+      if(it.kind === 'jingle'){ setMusicLevel(0); jingle = playJingle(it.style, len); }
       await new Promise(res => {
         const step = () => {
           if(cancelled) return res();
@@ -903,6 +1054,7 @@ async function makeFilm(canvas, mime){
         };
         requestAnimationFrame(step);
       });
+      if(jingle){ jingle.stop(); setMusicLevel(MUSIC_LEVEL); }
     }
     done += len;
   }
@@ -963,7 +1115,7 @@ function showResult(blob, name, type){
   items = saved.map(c => {
     const it = {...c};
     if(!it.kind) it.kind = 'video';
-    if(it.kind !== 'card'){
+    if(it.blob){
       it.url = URL.createObjectURL(it.blob);
       if(it.start == null) it.start = 0;
       if(it.end == null) it.end = it.duration;
