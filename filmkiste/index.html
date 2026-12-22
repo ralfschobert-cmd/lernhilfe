@@ -817,28 +817,58 @@ function wrapLines(ctx, text, maxW){
   return lines;
 }
 
-let blurA = null, blurB = null;
+let blurC = null, blurBuf = null;
+// Weicher Weichzeichner (3× Box-Blur ≈ Gauß) auf einem kleinen Bild – sieht gemalt-unscharf aus statt pixelig
+function boxBlur(d, w, h, r, tmp){
+  const pass = (src, dst, len, lines, stride, step) => {
+    const div = 1 / (r * 2 + 1);
+    for(let l = 0; l < lines; l++){
+      const base = l * stride;
+      for(let c = 0; c < 3; c++){
+        let sum = 0;
+        for(let k = -r; k <= r; k++){ const i = Math.min(len - 1, Math.max(0, k)); sum += src[base + i * step + c]; }
+        for(let i = 0; i < len; i++){
+          dst[base + i * step + c] = sum * div;
+          const add = Math.min(len - 1, i + r + 1), sub = Math.max(0, i - r);
+          sum += src[base + add * step + c] - src[base + sub * step + c];
+        }
+      }
+    }
+  };
+  for(let n = 0; n < 3; n++){
+    pass(d, tmp, w, h, w * 4, 4);     // waagerecht
+    pass(tmp, d, h, w, 4, w * 4);     // senkrecht
+  }
+}
+
 function drawFit(ctx, src, sw, sh){
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, W, H);
   if(!sw || !sh) return;
   const sc = Math.min(W / sw, H / sh);
   const dw = sw * sc, dh = sh * sc;
-  // Passt das Bild nicht genau ins Format? Dann das Bild selbst unscharf und vergrößert in den Hintergrund
+  // Passt das Bild nicht genau ins Format? Dann das Bild selbst weich unscharf und vergrößert in den Hintergrund
   if(W - dw > 4 || H - dh > 4){
-    if(!blurA){ blurA = document.createElement('canvas'); blurB = document.createElement('canvas'); }
-    const aw = 24, ah = Math.max(2, Math.round(24 * H / W));
-    const bw = 96, bh = Math.max(4, Math.round(96 * H / W));
-    if(blurA.width !== aw || blurA.height !== ah){ blurA.width = aw; blurA.height = ah; blurB.width = bw; blurB.height = bh; }
+    const bw = W >= H ? 128 : 72, bh = W >= H ? 72 : 128;
+    if(!blurC){ blurC = document.createElement('canvas'); }
+    if(blurC.width !== bw || blurC.height !== bh){ blurC.width = bw; blurC.height = bh; blurBuf = new Float32Array(bw * bh * 4); }
     const cs = Math.max(W / sw, H / sh);               // Ausschnitt, der das ganze Format füllt
     const cw = W / cs, ch = H / cs;
-    const a = blurA.getContext('2d'), b = blurB.getContext('2d');
-    a.imageSmoothingEnabled = b.imageSmoothingEnabled = true;
-    a.drawImage(src, (sw - cw) / 2, (sh - ch) / 2, cw, ch, 0, 0, aw, ah);
-    b.drawImage(blurA, 0, 0, bw, bh);
+    const b = blurC.getContext('2d', {willReadFrequently:true});
+    b.imageSmoothingEnabled = true;
+    try{ b.imageSmoothingQuality = 'high'; }catch(e){}
+    b.drawImage(src, (sw - cw) / 2, (sh - ch) / 2, cw, ch, 0, 0, bw, bh);
+    try{
+      const img = b.getImageData(0, 0, bw, bh);
+      const f = new Float32Array(img.data);
+      boxBlur(f, bw, bh, 5, blurBuf);
+      for(let i = 0; i < f.length; i++) img.data[i] = f[i];
+      b.putImageData(img, 0, 0);
+    }catch(e){}
     ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(blurB, -W * 0.04, -H * 0.04, W * 1.08, H * 1.08);
-    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    try{ ctx.imageSmoothingQuality = 'high'; }catch(e){}
+    ctx.drawImage(blurC, 0, 0, bw, bh, -W * 0.06, -H * 0.06, W * 1.12, H * 1.12);
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
     ctx.fillRect(0, 0, W, H);
   }
   ctx.drawImage(src, (W - dw) / 2, (H - dh) / 2, dw, dh);
