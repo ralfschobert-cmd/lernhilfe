@@ -120,6 +120,7 @@
   .hint{color:var(--muted);font-size:.95rem;margin-top:8px}
   .bar{height:16px;border-radius:8px;background:var(--line);overflow:hidden;margin-top:12px}
   .bar div{height:100%;width:0;background:var(--accent2);transition:width .2s}
+  #tail{position:fixed;left:2px;bottom:0;width:2px;height:2px;opacity:.01;pointer-events:none}
   #engine{position:fixed;left:0;bottom:0;width:2px;height:2px;opacity:.01;pointer-events:none}
 </style>
 </head>
@@ -159,6 +160,7 @@
 
 <div class="modal" id="modal"><div class="box" id="box"></div></div>
 <video id="engine" playsinline preload="auto"></video>
+<video id="tail" playsinline preload="auto"></video>
 
 <script>
 const MAX_SECONDS = 60;     // erlaubte Länge pro Clip
@@ -355,7 +357,7 @@ function render(){
     info.className = 'info';
     const kindTxt = it.kind === 'video' ? (it.mute ? '🎥 Video 🔇' : '🎥 Video') : it.kind === 'photo' ? '📷 Foto'
       : it.kind === 'jingle' ? '🎺 Jingle · ' + ((STYLES[it.style] || {}).name || '') : '🪧 Texttafel';
-    info.innerHTML = `<div class="top"><span class="num">${i+1}</span><span class="kind">${kindTxt}</span><span class="len">${fmt(lenOf(it))}</span>${sizeOf(it) ? `<span class="len">· ${mb(sizeOf(it))}</span>` : ''}</div>`;
+    info.innerHTML = `<div class="top"><span class="num">${i+1}</span><span class="kind">${kindTxt}</span><span class="len">${fmt(lenOf(it))}</span>${sizeOf(it) ? `<span class="len">· ${mb(sizeOf(it))}</span>` : ''}</div>${carries(it) ? `<div class="len">🔊 Ton läuft ${fmt(it.audioEnd - it.end)} weiter</div>` : ''}`;
 
     const tools = document.createElement('div');
     tools.className = 'tools';
@@ -623,7 +625,9 @@ function trim(it){
     <div class="slider">
       <label id="ls"></label><input type="range" id="rs" min="0" step="0.1">
       <label id="le"></label><input type="range" id="re" min="0" step="0.1">
+      <label id="la"></label><input type="range" id="ra" min="0" step="0.1">
     </div>
+    <p class="hint">🔊 Mit dem dritten Schieber läuft der Ton weiter, wenn schon die nächsten Bilder kommen. Ein Video, das in dieser Zeit kommt, bleibt stumm.</p>
     <p class="hint" id="tl"></p>
     <div class="row">
       <button class="btn" id="play">▶️ Ansehen</button>
@@ -631,10 +635,11 @@ function trim(it){
       <button class="btn" id="x">Abbrechen</button>
       <button class="btn ok" id="ok">Fertig</button>
     </div>`);
-  const v = $('tv'), rs = $('rs'), re = $('re');
+  const v = $('tv'), rs = $('rs'), re = $('re'), ra = $('ra');
   let s = it.start, e = it.end;
-  rs.max = re.max = it.duration.toFixed(1);
-  rs.value = s; re.value = e;
+  let a = Math.max(it.audioEnd || e, e);
+  rs.max = re.max = ra.max = it.duration.toFixed(1);
+  rs.value = s; re.value = e; ra.value = a;
   v.muted = true; v.playsInline = true;
   if(it.thumb) v.poster = thumbUrl(it);
   v.src = it.url;
@@ -647,10 +652,17 @@ function trim(it){
     $('ls').textContent = 'Anfang: ' + fmt(s);
     $('le').textContent = 'Ende: ' + fmt(e);
     $('tl').textContent = 'Der Clip ist dann ' + fmt(e - s) + ' lang.';
+    $('la').textContent = a > e + 0.05 ? `🔊 Ton läuft weiter bis: ${fmt(a)} (noch ${fmt(a - e)} nach dem Bild)` : '🔊 Ton läuft weiter: nein';
   };
   show();
   rs.oninput = () => { s = Math.min(+rs.value, e - MIN_CLIP); s = Math.max(0, s); rs.value = s; v.pause(); seekTo(s); show(); };
-  re.oninput = () => { e = Math.max(+re.value, s + MIN_CLIP); e = Math.min(it.duration, e); re.value = e; v.pause(); seekTo(e); show(); };
+  re.oninput = () => {
+    const hadCarry = a > e + 0.05;
+    e = Math.max(+re.value, s + MIN_CLIP); e = Math.min(it.duration, e); re.value = e;
+    if(!hadCarry || a < e){ a = e; ra.value = a; }
+    v.pause(); seekTo(e); show();
+  };
+  ra.oninput = () => { a = Math.min(it.duration, Math.max(+ra.value, e)); ra.value = a; show(); };
   $('play').onclick = () => {
     v.muted = false;
     const go = () => { seekTo(s); v.play().catch(()=>{}); };
@@ -661,7 +673,7 @@ function trim(it){
   $('x').onclick = closeModal;
   $('ok').onclick = () => {
     const moved = Math.abs((it.start || 0) - s) > 0.05;
-    it.start = s; it.end = e;
+    it.start = s; it.end = e; it.audioEnd = a;
     if(moved){ it.thumb = null; }
     dbPut(it); closeModal(); render();
   };
@@ -1016,7 +1028,14 @@ function ensureAudio(){
       jingleBus.gain.value = 0.8;
       jingleBus.connect(dest);
       jingleBus.connect(ctx.destination);
-      audio = {ctx, dest, musicBus, jingleBus, videoGain};
+      // zweiter Spieler: Ton, der nach dem Bild in die nächsten Szenen weiterläuft
+      const tailSrc = ctx.createMediaElementSource($('tail'));
+      const tailGain = ctx.createGain();
+      tailGain.gain.value = 0;
+      tailSrc.connect(tailGain);
+      tailGain.connect(dest);
+      tailGain.connect(ctx.destination);
+      audio = {ctx, dest, musicBus, jingleBus, videoGain, tailGain};
     }
     audio.ctx.resume();
   }catch(err){ audio = null; }
@@ -1449,6 +1468,14 @@ function startMusic(key, target){
   };
 }
 
+function tailGate(open){
+  if(!audio) return;
+  const g = audio.tailGain.gain, t = audio.ctx.currentTime;
+  g.cancelScheduledValues(t);
+  g.setValueAtTime(open ? 1 : 0, t);
+}
+const carries = it => it.kind === 'video' && !it.mute && (it.audioEnd || 0) > it.end + 0.2;
+
 function videoGate(open){
   if(!audio) return;
   const g = audio.videoGain.gain, t = audio.ctx.currentTime;
@@ -1542,7 +1569,10 @@ function renderMusic(){
   Object.keys(STYLES).filter(k => STYLES[k].group === 2).forEach(k => chip(k, STYLES[k].name));
 }
 
+let filmRunning = false, tailInUse = false, unlockTimers = [];
 $('makeBtn').onclick = () => {
+  filmRunning = false; tailInUse = false;
+  unlockTimers.forEach(clearTimeout); unlockTimers = [];
   const mime = pickMime();
   const canvas = document.createElement('canvas');
   W = FORMATS[fmtOf(current)].w; H = FORMATS[fmtOf(current)].h;
@@ -1558,8 +1588,16 @@ $('makeBtn').onclick = () => {
   if(firstVideo){
     eng.src = firstVideo.url;
     if(audio) audio.videoGain.gain.value = 0;
-    eng.play().then(() => eng.pause()).catch(() => {});
-    setTimeout(() => eng.pause(), 300);
+    eng.play().then(() => { if(!filmRunning) eng.pause(); }).catch(() => {});
+    unlockTimers.push(setTimeout(() => { if(!filmRunning) eng.pause(); }, 300));
+  }
+  const firstCarry = items.find(carries);
+  if(firstCarry){
+    const tail = $('tail');
+    if(audio) audio.tailGain.gain.value = 0;
+    tail.src = firstCarry.url;
+    tail.play().then(() => { if(!tailInUse) tail.pause(); }).catch(() => {});
+    unlockTimers.push(setTimeout(() => { if(!tailInUse) tail.pause(); }, 300));
   }
 
   makeFilm(canvas, mime);
@@ -1617,6 +1655,32 @@ async function makeFilm(canvas, mime){
   };
   const hold = () => {};   // Aufnahme läuft durch, damit die Musik nicht springt
 
+  // Weiterlaufender Ton
+  const tail = $('tail');
+  let tailOn = false, tailEnd = 0, videoSound = false;
+  const prepareTail = it => {
+    tailInUse = true;
+    if(tail.src !== it.url) tail.src = it.url;
+    const seek = () => { try{ tail.currentTime = it.end; }catch(e){} };
+    if(tail.readyState >= 1) seek(); else tail.addEventListener('loadedmetadata', seek, {once:true});
+  };
+  const startTail = it => {
+    tailInUse = true;
+    if(Math.abs(tail.currentTime - it.end) > 0.15){ try{ tail.currentTime = it.end; }catch(e){} }
+    tailGate(true);
+    tail.play().catch(() => {});
+    tailOn = true; tailEnd = it.audioEnd;
+    duck(true);
+  };
+  const stopTail = () => {
+    if(!tailOn) return;
+    tail.pause(); tailGate(false); tailOn = false;
+    duck(videoSound);
+  };
+  const tailWatch = setInterval(() => {
+    if(tailOn && (tail.currentTime >= tailEnd - 0.03 || tail.ended)) stopTail();
+  }, 40);
+
   for(const it of items){
     if(cancelled) break;
     const len = lenOf(it);
@@ -1629,9 +1693,14 @@ async function makeFilm(canvas, mime){
       await waitEvent(eng, 'seeked', 5000);
       drawFit(ctx, eng, eng.videoWidth, eng.videoHeight);
       drawCaption(ctx, it.caption, it.captionPos);
-      videoGate(!it.mute);
+      filmRunning = true;
+      // Läuft noch Ton vom vorigen Clip weiter? Dann bleibt dieser Clip ganz stumm.
+      videoSound = !it.mute && !tailOn;
+      eng.muted = !videoSound;
+      videoGate(videoSound);
+      if(videoSound && carries(it)) prepareTail(it);
       try{ await eng.play(); }catch(err){}
-      duck(!it.mute);
+      duck(videoSound || tailOn);
       begin();
       const t0 = performance.now();
       await new Promise(res => {
@@ -1648,7 +1717,10 @@ async function makeFilm(canvas, mime){
       });
       eng.pause();
       videoGate(false);
-      duck(false);
+      const carry = videoSound && carries(it) && !cancelled;
+      videoSound = false;
+      if(carry) startTail(it);
+      duck(tailOn);
     }else{
       if(!eng.paused) eng.pause();
       videoGate(false);
@@ -1683,7 +1755,10 @@ async function makeFilm(canvas, mime){
   }
 
   eng.pause();
+  eng.muted = false;
   videoGate(false);
+  clearInterval(tailWatch);
+  tailOn = true; stopTail();
   if(started){
     if(canPause && rec.state === 'paused'){ try{ rec.resume(); }catch(e){} }
     if(music && !cancelled){ music.fadeOut(0.8); await new Promise(r => setTimeout(r, 900)); }
