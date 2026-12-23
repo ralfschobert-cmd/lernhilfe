@@ -106,6 +106,8 @@
   .modal.open{display:flex}
   .box{background:var(--card);color:var(--ink);border-radius:22px;padding:18px;width:100%;max-width:560px;max-height:92vh;overflow:auto}
   .box h2{margin:0 0 12px;font-size:1.4rem}
+  .tvwrap{position:relative}
+  .box .tvwrap img{position:absolute;max-height:none;border-radius:12px;inset:0;width:100%;height:100%;object-fit:contain;display:none;background:#000}
   .box video,.box img,.box canvas{display:block;width:100%;border-radius:12px;background:#000;max-height:50vh;object-fit:contain}
   .box textarea,.box input[type=text]{width:100%;font:inherit;font-size:1.2rem;padding:12px;border-radius:12px;border:2px solid var(--line);
     background:var(--bg);color:var(--ink)}
@@ -179,7 +181,7 @@
 <video id="tail" playsinline preload="auto"></video>
 
 <script>
-const APP_VERSION = '2026-12-23-1';   // bei jeder Änderung hochzählen
+const APP_VERSION = '2026-12-23-2';   // bei jeder Änderung hochzählen
 const MAX_SECONDS = 60;     // erlaubte Länge pro Clip
 const TOLERANCE = 0.5;      // kleine Rundungsreserve
 const PHOTO_SECONDS = 3;    // so lange steht ein Foto im Film
@@ -638,7 +640,7 @@ function preview(it){
 /* Kürzen: Anfang und Ende mit zwei Schiebern */
 function trim(it){
   openModal(`<h2>✂️ Kürzen</h2>
-    <video id="tv" playsinline muted preload="auto"></video>
+    <div class="tvwrap"><video id="tv" playsinline muted preload="auto"></video><img id="tvimg" alt=""></div>
     <div class="slider">
       <label id="ls"></label><input type="range" id="rs" min="0" step="0.1">
       <label id="le"></label><input type="range" id="re" min="0" step="0.1">
@@ -687,13 +689,21 @@ function trim(it){
   $('tp').onclick = () => { carry = Math.min(it.duration - e, Math.round((carry + TSTEP) * 2) / 2); syncTail(); };
   syncTail();
   v.muted = true; v.playsInline = true;
-  if(it.thumb) v.poster = thumbUrl(it);
+  // Bis das Video selbst ein Bild zeigt, liegt das Vorschaubild darüber
+  const img = $('tvimg');
+  img.style.display = 'none';
+  if(it.thumb){ img.src = thumbUrl(it); img.style.display = 'block'; }
+  const hideImg = () => { img.style.display = 'none'; };
+  v.addEventListener('seeked', hideImg);
   v.src = it.url;
   // Das iPhone lädt Videos oft erst nach einem Abspielen. Darum kurz stumm anspielen – noch innerhalb des Tippens.
-  let ready = false;
-  const seekTo = x => { if(v.readyState >= 1){ try{ v.currentTime = x; }catch(err){} } };
-  v.play().then(() => { v.pause(); ready = true; seekTo(s); }).catch(() => {});
-  v.addEventListener('loadedmetadata', () => { ready = true; seekTo(s); }, {once:true});
+  // Danach einmal springen: erst dadurch malt Safari ein Bild statt Schwarz.
+  const seekTo = x => { if(v.readyState >= 1){ try{ v.currentTime = Math.max(0.05, x); }catch(err){} } };
+  let primed = false;
+  const prime = () => { if(primed) return; primed = true; v.pause(); seekTo(s); };
+  v.play().then(prime).catch(() => {});
+  v.addEventListener('loadeddata', prime, {once:true});
+  setTimeout(() => { if(!primed && v.readyState >= 1) prime(); }, 1500);
   const show = () => {
     $('ls').textContent = 'Anfang: ' + fmt(s);
     $('le').textContent = 'Ende: ' + fmt(e);
@@ -707,6 +717,7 @@ function trim(it){
     v.pause(); seekTo(e); show();
   };
   $('play').onclick = () => {
+    hideImg();
     v.muted = false;
     const go = () => { seekTo(s); v.play().catch(()=>{}); };
     if(v.readyState >= 1) go();
