@@ -117,7 +117,20 @@
   .swatch.sel{border-color:var(--ink)}
   .slider label{display:block;margin-top:14px;font-weight:700}
   .slider input{width:100%;height:36px}
-  .slider input:disabled{opacity:.35}
+  .tailbox{margin-top:14px;border:2px solid var(--line);border-radius:16px;padding:10px 12px}
+  .tailrow{display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:700}
+  .tailrow + .tailrow{margin-top:10px}
+  .switch{position:relative;display:inline-block;width:51px;height:31px;flex:0 0 51px}
+  .switch input{opacity:0;width:0;height:0;position:absolute}
+  .switch span{position:absolute;inset:0;border-radius:31px;background:#d9d6de;transition:background .2s}
+  .switch span::before{content:'';position:absolute;left:2px;top:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.25);transition:transform .2s}
+  .switch input:checked + span{background:#34c759}
+  .switch input:checked + span::before{transform:translateX(20px)}
+  .switch input:disabled + span{opacity:.4}
+  .stepper{display:flex;align-items:center;border:2px solid var(--line);border-radius:12px;overflow:hidden}
+  .stepper button{border:none;background:transparent;width:44px;height:40px;font-size:1.4rem;font-weight:700}
+  .stepper button:disabled{opacity:.3}
+  .stepper b{min-width:64px;text-align:center}
   .hint{color:var(--muted);font-size:.95rem;margin-top:8px}
   .bar{height:16px;border-radius:8px;background:var(--line);overflow:hidden;margin-top:12px}
   .bar div{height:100%;width:0;background:var(--accent2);transition:width .2s}
@@ -626,28 +639,49 @@ function trim(it){
     <div class="slider">
       <label id="ls"></label><input type="range" id="rs" min="0" step="0.1">
       <label id="le"></label><input type="range" id="re" min="0" step="0.1">
-      <label id="la"></label><input type="range" id="ra" min="0" step="0.1">
     </div>
-    <p class="hint">🔊 Mit dem dritten Schieber läuft der Ton weiter, wenn schon die nächsten Bilder kommen. Ein Video, das in dieser Zeit kommt, bleibt stumm.</p>
     <p class="hint" id="tl"></p>
+    <div class="tailbox">
+      <div class="tailrow">
+        <span>🔊 Ton läuft nach dem Bild weiter</span>
+        <label class="switch"><input type="checkbox" id="tsw"><span></span></label>
+      </div>
+      <div class="tailrow" id="tstep">
+        <span class="hint" style="margin:0">Wie lange?</span>
+        <div class="stepper"><button id="tm" aria-label="kürzer">−</button><b id="tval"></b><button id="tp" aria-label="länger">+</button></div>
+      </div>
+      <p class="hint" id="tinfo" style="margin:6px 0 0"></p>
+    </div>
     <div class="row">
       <button class="btn" id="play">▶️ Ansehen</button>
       <span style="flex:1"></span>
       <button class="btn" id="x">Abbrechen</button>
       <button class="btn ok" id="ok">Fertig</button>
     </div>`);
-  const v = $('tv'), rs = $('rs'), re = $('re'), ra = $('ra');
+  const v = $('tv'), rs = $('rs'), re = $('re'), tsw = $('tsw');
   let s = it.start, e = it.end;
-  let a = Math.max(it.audioEnd || e, e);
-  rs.max = re.max = ra.max = it.duration.toFixed(1);
+  let carry = Math.max(0, (it.audioEnd || e) - e);   // Sekunden Ton nach dem Bild
+  rs.max = re.max = it.duration.toFixed(1);
   rs.value = s; re.value = e;
-  // Der Ton-Schieber geht nur vom Bild-Ende bis zum Ende des Originalclips
+  const TSTEP = 0.5;
+  // Schalter + kleiner Plus/Minus-Regler für den weiterlaufenden Ton
   const syncTail = () => {
-    const room = it.duration - e;
-    ra.min = e.toFixed(1);
-    ra.disabled = room < 0.15;
-    ra.value = a;
+    const room = Math.max(0, it.duration - e);
+    if(carry > room) carry = room;
+    const can = room >= 0.15;
+    tsw.disabled = !can;
+    tsw.checked = can && carry > 0.05;
+    $('tstep').style.display = tsw.checked ? 'flex' : 'none';
+    $('tval').textContent = fmt(carry);
+    $('tm').disabled = carry <= TSTEP + 0.01;
+    $('tp').disabled = carry >= room - 0.01;
+    $('tinfo').textContent = !can
+      ? 'Geht erst, wenn du oben das Ende kürzt – dann ist noch Ton übrig.'
+      : tsw.checked ? 'Die nächsten Bilder laufen schon, der Ton hier läuft drunter weiter. Ein Video in dieser Zeit bleibt stumm.' : '';
   };
+  tsw.onchange = () => { carry = tsw.checked ? Math.max(0, it.duration - e) : 0; syncTail(); };
+  $('tm').onclick = () => { carry = Math.max(TSTEP, Math.round((carry - TSTEP) * 2) / 2); syncTail(); };
+  $('tp').onclick = () => { carry = Math.min(it.duration - e, Math.round((carry + TSTEP) * 2) / 2); syncTail(); };
   syncTail();
   v.muted = true; v.playsInline = true;
   if(it.thumb) v.poster = thumbUrl(it);
@@ -661,20 +695,14 @@ function trim(it){
     $('ls').textContent = 'Anfang: ' + fmt(s);
     $('le').textContent = 'Ende: ' + fmt(e);
     $('tl').textContent = 'Der Clip ist dann ' + fmt(e - s) + ' lang.';
-    $('la').textContent = it.duration - e < 0.15
-      ? '🔊 Ton weiterlaufen: erst oben das Ende kürzen, dann geht dieser Schieber'
-      : a > e + 0.05 ? `🔊 Ton läuft noch ${fmt(a - e)} nach dem Bild weiter` : '🔊 Ton läuft weiter: nein (nach rechts schieben)';
   };
   show();
   rs.oninput = () => { s = Math.min(+rs.value, e - MIN_CLIP); s = Math.max(0, s); rs.value = s; v.pause(); seekTo(s); show(); };
   re.oninput = () => {
-    const hadCarry = a > e + 0.05;
     e = Math.max(+re.value, s + MIN_CLIP); e = Math.min(it.duration, e); re.value = e;
-    if(!hadCarry || a < e){ a = e; }
     syncTail();
     v.pause(); seekTo(e); show();
   };
-  ra.oninput = () => { a = Math.min(it.duration, Math.max(+ra.value, e)); show(); };
   $('play').onclick = () => {
     v.muted = false;
     const go = () => { seekTo(s); v.play().catch(()=>{}); };
@@ -685,7 +713,7 @@ function trim(it){
   $('x').onclick = closeModal;
   $('ok').onclick = () => {
     const moved = Math.abs((it.start || 0) - s) > 0.05;
-    it.start = s; it.end = e; it.audioEnd = a;
+    it.start = s; it.end = e; it.audioEnd = e + carry;
     if(moved){ it.thumb = null; }
     dbPut(it); closeModal(); render();
   };
