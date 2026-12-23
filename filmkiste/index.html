@@ -430,15 +430,30 @@ function queueThumb(it){
   if(!thumbQueue.includes(it)) thumbQueue.push(it);
   if(!thumbBusy) nextThumb();
 }
+let thumbFailed = [];
+function gotThumb(it, blob){
+  if(!blob) return false;
+  it.thumb = blob; it.thumbAt = it.start || 0; dbPut(it);
+  if(!drag) render();
+  return true;
+}
 async function nextThumb(){
   const it = thumbQueue.shift();
   if(!it){ thumbBusy = false; return; }
   thumbBusy = true;
   try{
     const blob = await grabFrame(it.url, (it.start || 0) + 0.1);
-    if(blob){ it.thumb = blob; it.thumbAt = it.start || 0; dbPut(it); if(!drag) render(); }
+    if(!gotThumb(it, blob) && !thumbFailed.includes(it)) thumbFailed.push(it);
   }catch(e){}
   nextThumb();
+}
+// Klappt es nicht von selbst (z. B. im Stromsparmodus), beim nächsten Tippen nochmal – dann darf das iPhone abspielen
+document.addEventListener('touchend', retryThumbs, {passive:true, capture:true});
+document.addEventListener('click', retryThumbs, {capture:true});
+function retryThumbs(){
+  if(!thumbFailed.length || drag) return;
+  const batch = thumbFailed.splice(0, 2).filter(it => items.includes(it) && !it.thumb);
+  batch.forEach(it => grabFrame(it.url, (it.start || 0) + 0.1).then(b => gotThumb(it, b)).catch(() => {}));
 }
 function grabFrame(url, t){
   return new Promise(async res => {
@@ -449,10 +464,12 @@ function grabFrame(url, t){
     document.body.appendChild(v);
     const done = b => { v.pause(); v.removeAttribute('src'); v.load(); v.remove(); res(b); };
     v.src = url;
-    if(!(await waitEvent(v, 'loadeddata', 10000))){
-      try{ await v.play(); v.pause(); }catch(e){}           // iPhone braucht manchmal einen Anstoß
-      if(v.readyState < 2) await waitEvent(v, 'loadeddata', 5000);
-    }
+    // sofort stumm anspielen: das iPhone lädt Videodaten oft erst dann
+    const p = v.play();
+    if(p && p.catch) p.catch(() => {});
+    if(v.readyState < 2) await Promise.race([waitEvent(v, 'loadeddata', 8000), waitEvent(v, 'playing', 8000)]);
+    v.pause();
+    if(v.readyState < 1) return done(null);
     v.currentTime = Math.min(t, (v.duration || t + 1) - 0.05);
     await waitEvent(v, 'seeked', 5000);
     if(!v.videoWidth) return done(null);
@@ -586,8 +603,14 @@ function preview(it){
     <div class="row"><button class="btn" id="x">Schließen</button></div>`);
   if(it.kind === 'video'){
     const v = $('pv');
+    v.playsInline = true;
+    if(it.thumb) v.poster = thumbUrl(it);
     v.src = it.url;
-    v.addEventListener('loadedmetadata', () => { v.currentTime = it.start; v.play().catch(()=>{}); }, {once:true});
+    v.play().catch(()=>{});            // direkt beim Tippen starten (sonst blockiert das iPhone)
+    let jumped = false;
+    const jump = () => { if(!jumped && v.readyState >= 1){ jumped = true; if(it.start > 0.05) v.currentTime = it.start; } };
+    v.addEventListener('loadedmetadata', jump);
+    v.addEventListener('playing', jump);
     v.ontimeupdate = () => { if(v.currentTime >= it.end) v.pause(); };
   }
   $('x').onclick = closeModal;
@@ -596,7 +619,7 @@ function preview(it){
 /* Kürzen: Anfang und Ende mit zwei Schiebern */
 function trim(it){
   openModal(`<h2>✂️ Kürzen</h2>
-    <video id="tv" playsinline muted></video>
+    <video id="tv" playsinline muted preload="auto"></video>
     <div class="slider">
       <label id="ls"></label><input type="range" id="rs" min="0" step="0.1">
       <label id="le"></label><input type="range" id="re" min="0" step="0.1">
@@ -612,16 +635,28 @@ function trim(it){
   let s = it.start, e = it.end;
   rs.max = re.max = it.duration.toFixed(1);
   rs.value = s; re.value = e;
-  v.src = it.url + '#t=' + s.toFixed(1);
+  v.muted = true; v.playsInline = true;
+  if(it.thumb) v.poster = thumbUrl(it);
+  v.src = it.url;
+  // Das iPhone lädt Videos oft erst nach einem Abspielen. Darum kurz stumm anspielen – noch innerhalb des Tippens.
+  let ready = false;
+  const seekTo = x => { if(v.readyState >= 1){ try{ v.currentTime = x; }catch(err){} } };
+  v.play().then(() => { v.pause(); ready = true; seekTo(s); }).catch(() => {});
+  v.addEventListener('loadedmetadata', () => { ready = true; seekTo(s); }, {once:true});
   const show = () => {
     $('ls').textContent = 'Anfang: ' + fmt(s);
     $('le').textContent = 'Ende: ' + fmt(e);
     $('tl').textContent = 'Der Clip ist dann ' + fmt(e - s) + ' lang.';
   };
   show();
-  rs.oninput = () => { s = Math.min(+rs.value, e - MIN_CLIP); s = Math.max(0, s); rs.value = s; v.pause(); v.currentTime = s; show(); };
-  re.oninput = () => { e = Math.max(+re.value, s + MIN_CLIP); e = Math.min(it.duration, e); re.value = e; v.pause(); v.currentTime = e; show(); };
-  $('play').onclick = () => { v.muted = false; v.currentTime = s; v.play().catch(()=>{}); };
+  rs.oninput = () => { s = Math.min(+rs.value, e - MIN_CLIP); s = Math.max(0, s); rs.value = s; v.pause(); seekTo(s); show(); };
+  re.oninput = () => { e = Math.max(+re.value, s + MIN_CLIP); e = Math.min(it.duration, e); re.value = e; v.pause(); seekTo(e); show(); };
+  $('play').onclick = () => {
+    v.muted = false;
+    const go = () => { seekTo(s); v.play().catch(()=>{}); };
+    if(v.readyState >= 1) go();
+    else { v.play().catch(()=>{}); v.addEventListener('loadedmetadata', go, {once:true}); }
+  };
   v.ontimeupdate = () => { if(!v.paused && v.currentTime >= e) v.pause(); };
   $('x').onclick = closeModal;
   $('ok').onclick = () => {
