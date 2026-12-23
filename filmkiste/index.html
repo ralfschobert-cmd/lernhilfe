@@ -86,6 +86,21 @@
 
   .updatebar{position:fixed;left:12px;right:12px;top:calc(10px + env(safe-area-inset-top));z-index:50;border:none;border-radius:16px;
     background:#5b5fc7;color:#fff;font-size:1.05rem;font-weight:800;padding:14px;box-shadow:0 8px 24px rgba(0,0,0,.3)}
+  .item.slot{border:3px dashed var(--accent);box-shadow:none;background:transparent}
+  .slotthumb{display:flex;align-items:center;justify-content:center;text-align:center;background:rgba(255,107,74,.12)!important;font-size:1.8rem;line-height:1.1}
+  .slotthumb small{font-size:.8rem;color:var(--muted)}
+  .slothint{color:var(--muted);font-size:.95rem;margin-top:4px}
+  .tools button.primary{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:700}
+  .assistbtn{display:block;width:100%;border:none;border-radius:20px;background:#5b5fc7;color:#fff;font-size:1.4rem;font-weight:800;padding:16px;margin:0 0 10px;box-shadow:var(--shadow)}
+  .assistbtn small{display:block;font-size:.9rem;font-weight:500;opacity:.9;margin-top:4px}
+  .tpl{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+  .tpl .btn{font-size:1.05rem;padding:12px 8px}
+  .astep{color:var(--muted);font-weight:700}
+  .atitle{font-size:1.6rem;font-weight:800;margin:4px 0 8px}
+  .ahint{font-size:1.15rem;margin:0 0 10px}
+  .atip{background:rgba(59,179,166,.15);border-radius:14px;padding:10px 12px;margin:0 0 12px}
+  .abig{display:block;width:100%;border:none;border-radius:18px;background:var(--accent);color:#fff;font-size:1.4rem;font-weight:800;padding:18px;margin-top:8px}
+  .abig.sec{background:var(--line);color:var(--ink);font-size:1.15rem;padding:14px}
   .storage{display:none;margin:14px 0 0;background:var(--card);border-radius:18px;box-shadow:var(--shadow);padding:14px}
   .storage h3{margin:0 0 6px;font-size:1.2rem}
   .storage p{margin:6px 0}
@@ -156,6 +171,7 @@
 
   <button class="upload" id="pick">📹 Videos &amp; Fotos holen<small>Videos höchstens 60 Sekunden · Fotos bleiben 3 Sekunden im Film</small></button>
   <input type="file" id="file" accept="video/*,image/*" multiple>
+  <input type="file" id="cam" accept="video/*" capture="environment">
   <div class="msg" id="msg"></div>
 
   <p class="count" id="count"></p>
@@ -181,7 +197,7 @@
 <video id="tail" playsinline preload="auto"></video>
 
 <script>
-const APP_VERSION = '2026-12-23-2';   // bei jeder Änderung hochzählen
+const APP_VERSION = '2026-12-23-3';   // bei jeder Änderung hochzählen
 const MAX_SECONDS = 60;     // erlaubte Länge pro Clip
 const TOLERANCE = 0.5;      // kleine Rundungsreserve
 const PHOTO_SECONDS = 3;    // so lange steht ein Foto im Film
@@ -191,6 +207,48 @@ const MIN_CLIP = 1;         // kürzer darf ein gekürzter Clip nicht werden
 let W = 1280, H = 720;      // Filmgröße (wird pro Film auf quer oder hoch gesetzt)
 const FORMATS = { quer:{w:1280, h:720, label:'📺 Querformat', name:'Querformat'}, hoch:{w:720, h:1280, label:'📱 Hochformat', name:'Hochformat'} };
 const fmtOf = p => (p && FORMATS[p.format]) ? p.format : 'quer';
+/* ---------- Vorlagen ---------- */
+// j = Jingle, c = Texttafel, s = Szenen-Platz (wird gefilmt). {name} wird durch den Namen ersetzt.
+const TEMPLATES = {
+  kochshow: {name:'🍳 Kochshow', who:'Wer kocht?', music:'none', items:[
+    {k:'j', text:'Kochen mit {name}', style:'kochplus', color:0},
+    {k:'s', title:'Begrüßung', hint:'Sag Hallo und was es heute gibt.', tip:'Schau direkt in die Kamera und lächle!', secs:6},
+    {k:'s', title:'Die Zutaten', hint:'Zeig alle Zutaten, eine nach der anderen.', tip:'Halte jede Zutat kurz hoch und sag ihren Namen.', secs:8},
+    {k:'s', title:'Schnippeln und Rühren', hint:'Filme ganz nah, wie geschnitten oder gerührt wird.', tip:'Nah ran! Nahaufnahmen sehen in Kochshows am besten aus.', secs:10},
+    {k:'s', title:'Ab in Pfanne oder Ofen', hint:'Zeig, wie alles in die Pfanne oder den Ofen kommt.', tip:'Ein lautes Zischen in der Pfanne klingt super.', secs:5},
+    {k:'c', text:'Etwas später …', color:3},
+    {k:'s', title:'Das Ergebnis', hint:'Präsentiere das fertige Essen.', tip:'Dreh den Teller langsam vor der Kamera.', secs:5},
+    {k:'s', title:'Probieren', hint:'Probier und zeig, wie es schmeckt.', tip:'Ruhig übertreiben: Mmmh, lecker!', secs:5},
+    {k:'j', text:'Guten Appetit!', style:'kochplus', color:0}]},
+  nachrichten: {name:'📰 Nachrichten', who:'Wer moderiert?', music:'none', items:[
+    {k:'j', text:'{name} News', style:'newsplus', color:2},
+    {k:'s', title:'Begrüßung', hint:'Der Sprecher sitzt am Tisch und begrüßt alle.', tip:'Gerade sitzen, ernst gucken, ein Blatt Papier in der Hand.', secs:8},
+    {k:'c', text:'Heute: …', color:4},
+    {k:'s', title:'Reporter vor Ort', hint:'Ein Reporter berichtet von draußen.', tip:'Halte etwas als Mikrofon, zum Beispiel eine Haarbürste.', secs:15},
+    {k:'s', title:'Interview', hint:'Der Reporter fragt jemanden etwas.', tip:'Erst die Frage, dann die Antwort. Beide sollen im Bild sein.', secs:15},
+    {k:'c', text:'Das Wetter', color:1},
+    {k:'s', title:'Wetterbericht', hint:'Zeig das Wetter: Blick aus dem Fenster und eine gemalte Karte.', tip:'Zeig auf die Karte und sag: Morgen wird es …', secs:10},
+    {k:'s', title:'Verabschiedung', hint:'Der Sprecher sagt Tschüss.', tip:'Zum Schluss: Das waren die News. Tschüss!', secs:5},
+    {k:'j', text:'{name} News', style:'newsplus', color:2}]},
+  sport: {name:'⚽ Sportreportage', who:'Wer kommentiert?', music:'none', items:[
+    {k:'j', text:'{name} Sport', style:'sportplus', color:1},
+    {k:'s', title:'Kommentator', hint:'Der Kommentator stellt die Teams vor.', tip:'Laut und aufgeregt reden, wie im Fernsehen!', secs:8},
+    {k:'s', title:'Aufwärmen', hint:'Die Spieler wärmen sich auf.', tip:'Von der Seite filmen, mehrere Spieler im Bild.', secs:6},
+    {k:'s', title:'Spielszene', hint:'Das Spiel läuft.', tip:'Kamera mitschwenken und dem Ball folgen.', secs:15},
+    {k:'s', title:'Das Tor', hint:'Das Tor oder der beste Moment.', tip:'Ganz ruhig halten und lieber etwas zu früh starten.', secs:5},
+    {k:'s', title:'Jubel', hint:'Alle jubeln.', tip:'Nah ran an die Gesichter!', secs:5},
+    {k:'s', title:'Interview', hint:'Interview mit dem Spieler des Tages.', tip:'Frag: Wie hast du das Tor gemacht?', secs:10},
+    {k:'c', text:'Endstand: 3 : 2', color:4},
+    {k:'j', text:'{name} Sport', style:'sportplus', color:1}]},
+  werbung: {name:'📣 Werbespot', who:'Wer macht Werbung?', music:'werbeplus', items:[
+    {k:'s', title:'Das Problem', hint:'Zeig ein Problem aus dem Alltag.', tip:'Ruhig übertreiben: seufzen, Kopf schütteln!', secs:6},
+    {k:'j', text:'Neu: Der Super-…!', style:'werbeplus', color:3},
+    {k:'s', title:'Vorführung', hint:'Zeig, wie toll das Produkt funktioniert.', tip:'Langsam und deutlich vorführen und dabei erklären.', secs:10},
+    {k:'s', title:'Begeistert', hint:'Jemand ist total begeistert.', tip:'Daumen hoch und ein Satz wie: Ich will nie wieder ohne!', secs:6},
+    {k:'c', text:'Nur heute: 9,99 €!', color:3},
+    {k:'j', text:'{name} – einfach super!', style:'werbeplus', color:3}]}
+};
+
 const COLORS = [
   {bg:'#ff6b4a', fg:'#ffffff'}, {bg:'#3bb3a6', fg:'#ffffff'}, {bg:'#5b5fc7', fg:'#ffffff'},
   {bg:'#ffd23f', fg:'#2b2140'}, {bg:'#1f1a2b', fg:'#ffffff'}
@@ -274,6 +332,7 @@ const mb = b => {
 const sizeOf = it => (it.blob && it.blob.size) || 0;
 const esc = s => String(s || '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function lenOf(it){
+  if(it.kind === 'slot') return 0;
   if(it.kind === 'video') return Math.max(0, it.end - it.start);
   if(it.kind === 'photo') return PHOTO_SECONDS;
   if(it.kind === 'jingle') return JINGLE_SECONDS;
@@ -336,6 +395,14 @@ function render(){
     h.textContent = '✋ Tipp: Kärtchen lange drücken und an die richtige Stelle ziehen.';
     list.appendChild(h);
   }
+  const open = items.filter(x => x.kind === 'slot').length;
+  if(open){
+    const b = document.createElement('button');
+    b.className = 'assistbtn';
+    b.innerHTML = `🎬 Los geht's<small>${open} ${open === 1 ? 'Szene' : 'Szenen'} noch zu filmen – der Assistent sagt dir, was</small>`;
+    b.onclick = () => openAssistant();
+    list.appendChild(b);
+  }
   items.forEach((it, i) => {
     list.appendChild(gapButton(i));
 
@@ -343,6 +410,27 @@ function render(){
     el.className = 'item';
     el.dataset.index = i;
     enableDrag(el, i);
+
+    if(it.kind === 'slot'){
+      el.classList.add('slot');
+      const th = document.createElement('div');
+      th.className = 'thumb slotthumb';
+      th.innerHTML = `<div>🎬<br><small>ca. ${it.secs} s</small></div>`;
+      th.onclick = () => openAssistant(it);
+      const info = document.createElement('div');
+      info.className = 'info';
+      info.innerHTML = `<div class="top"><span class="num">${i+1}</span><span class="kind"><b>Szene: ${esc(it.title)}</b></span></div><div class="slothint">${esc(it.hint)}</div>`;
+      const tools = document.createElement('div');
+      tools.className = 'tools';
+      const add = (label, fn, cls) => { const b = document.createElement('button'); b.textContent = label; b.onclick = fn; if(cls) b.className = cls; tools.appendChild(b); };
+      add('🎥 Filmen', () => fillSlot(it, true), 'primary');
+      add('📁 Holen', () => fillSlot(it, false));
+      add('🗑️', () => remove(it));
+      info.appendChild(tools);
+      el.append(th, info);
+      list.appendChild(el);
+      return;
+    }
 
     const th = document.createElement('div');
     th.className = 'thumb';
@@ -597,7 +685,7 @@ function move(i, dir){
 }
 
 function remove(it){
-  const what = it.kind === 'card' ? 'diese Texttafel' : it.kind === 'jingle' ? 'diesen Jingle' : 'diesen Clip';
+  const what = it.kind === 'slot' ? 'diesen Szenen-Platz' : it.kind === 'card' ? 'diese Texttafel' : it.kind === 'jingle' ? 'diesen Jingle' : 'diesen Clip';
   if(!confirm(`Willst du ${what} wirklich löschen?`)) return;
   if(it.url) URL.revokeObjectURL(it.url);
   items = items.filter(x => x !== it);
@@ -866,11 +954,17 @@ function pickFiles(at){
 }
 $('pick').onclick = () => pickFiles(null);
 
-$('file').onchange = async e => {
+let slotTarget = null, slotThen = null;   // welcher Szenen-Platz gerade gefüllt wird
+$('file').onchange = e => handleFiles(e);
+$('cam').onchange = e => handleFiles(e);
+async function handleFiles(e){
   const files = [...e.target.files];
   e.target.value = '';
   let at = insertAt == null ? items.length : Math.min(insertAt, items.length);
   insertAt = null;
+  const slot = slotTarget, then = slotThen;
+  slotTarget = null; slotThen = null;
+  if(slot && items.includes(slot)) at = items.indexOf(slot);
   if(!files.length) return;
   const msg = $('msg');
   msg.innerHTML = '<span class="busy">Clips werden geprüft …</span>';
@@ -894,15 +988,61 @@ $('file').onchange = async e => {
     await dbPut(it);
     added++;
   }
+  if(slot && added && items.includes(slot)){
+    items = items.filter(x => x !== slot);
+    dbDel(slot.id);
+  }
   saveOrder();
   render();
+  if(slot && then) then(added > 0);
 
   const parts = [];
   if(added) parts.push(`<span class="ok">✅ ${added} ${added > 1 ? 'Clips' : 'Clip'} dazu!</span>`);
   if(tooLong) parts.push(`<span class="bad">⏱️ ${tooLong} ${tooLong > 1 ? 'Videos sind' : 'Video ist'} zu lang. Bitte nur Clips bis ${MAX_SECONDS} Sekunden.</span>`);
   if(broken) parts.push(`<span class="bad">😕 ${broken} Datei${broken > 1 ? 'en' : ''} konnte ich nicht lesen.</span>`);
   msg.innerHTML = parts.join('<br>');
-};
+}
+
+/* Szenen-Platz füllen: Kamera direkt oder aus den Fotos */
+function fillSlot(slot, camera, then){
+  slotTarget = slot; slotThen = then || null; insertAt = null;
+  $('msg').innerHTML = camera ? '' : '<span class="busy">⏳ Clip aussuchen und auf „Hinzufügen“ tippen. Dann kurz warten.</span>';
+  (camera ? $('cam') : $('file')).click();
+}
+
+/* Assistent: führt Szene für Szene durch */
+function openAssistant(start){
+  const slots = items.filter(x => x.kind === 'slot');
+  const slot = start && slots.includes(start) ? start : slots[0];
+  const all = items.filter(x => x.kind === 'slot' || x.fromSlot);
+  if(!slot){
+    openModal(`<h2>🎉 Alle Szenen sind fertig!</h2>
+      <p class="ahint">Jetzt kannst du noch kürzen, Texte ins Bild schreiben, Musik wählen – und dann unten auf „Film fertig machen“ tippen.</p>
+      <div class="row"><span style="flex:1"></span><button class="btn ok" id="x">Super!</button></div>`);
+    $('x').onclick = closeModal;
+    return;
+  }
+  const nr = slots.indexOf(slot) + 1;
+  openModal(`<div class="astep">Noch ${slots.length} ${slots.length === 1 ? 'Szene' : 'Szenen'} · diese hier: ca. ${slot.secs} Sekunden</div>
+    <div class="atitle">🎬 ${esc(slot.title)}</div>
+    <p class="ahint">${esc(slot.hint)}</p>
+    <div class="atip">💡 ${esc(slot.tip)}</div>
+    <button class="abig" id="acam">🎥 Jetzt filmen</button>
+    <button class="abig sec" id="alib">📁 Film aus den Fotos holen</button>
+    <div class="row">
+      <button class="btn" id="askip">⏭️ Überspringen</button>
+      <span style="flex:1"></span>
+      <button class="btn" id="x">Schließen</button>
+    </div>`);
+  const next = ok => { if(ok) setTimeout(() => openAssistant(), 300); };
+  $('acam').onclick = () => { closeModal(); fillSlot(slot, true, next); };
+  $('alib').onclick = () => { closeModal(); fillSlot(slot, false, next); };
+  $('askip').onclick = () => {
+    const after = slots[nr] || null;
+    if(after) openAssistant(after); else closeModal();
+  };
+  $('x').onclick = closeModal;
+}
 
 /* ---------- Film machen ---------- */
 function wrapLines(ctx, text, maxW){
@@ -1737,6 +1877,7 @@ async function makeFilm(canvas, mime){
 
   for(const it of items){
     if(cancelled) break;
+    if(it.kind === 'slot') continue;   // leere Szenen-Plätze überspringen
     const len = lenOf(it);
 
     if(it.kind === 'video'){
@@ -1918,9 +2059,17 @@ function askName(title, value, onOk){
 }
 
 function askNewFilm(){
-  let format = 'quer';
+  let format = 'quer', tpl = null;
+  const tplButtons = Object.keys(TEMPLATES).map(k => `<button class="btn" data-t="${k}">${TEMPLATES[k].name}</button>`).join('');
   openModal(`<h2>➕ Neuer Film</h2>
-    <input type="text" id="pnm" maxlength="40" placeholder="z. B. Kochshow mit Lena">
+    <p class="hint" style="margin-top:0">Wie willst du deinen Film machen?</p>
+    <div class="tpl">
+      <button class="btn" data-t="">✂️ Frei<br><small>selbst zusammenschneiden</small></button>
+      ${tplButtons}
+    </div>
+    <p class="hint" id="tplinfo" style="margin-top:12px"></p>
+    <label class="hint" id="pnml" style="display:block;margin-top:6px;font-weight:700"></label>
+    <input type="text" id="pnm" maxlength="40">
     <p class="hint" style="margin-top:14px">Wie soll der Film aussehen? Das gilt für den ganzen Film und lässt sich später nicht mehr ändern.</p>
     <div class="row fmtpick">
       <button class="btn" id="fq"><span class="fmtbox q"></span>Quer<br><small>wie Fernseher</small></button>
@@ -1930,15 +2079,40 @@ function askNewFilm(){
       <button class="btn" id="x">Abbrechen</button>
       <button class="btn ok" id="ok">Los geht's</button>
     </div>`);
+  const tbtns = [...document.querySelectorAll('.tpl .btn')];
+  const markT = () => {
+    tbtns.forEach(b => b.classList.toggle('sel', (b.dataset.t || null) === tpl));
+    $('pnml').textContent = tpl ? TEMPLATES[tpl].who : 'Wie heißt dein Film?';
+    $('pnm').placeholder = tpl ? 'z. B. Lena' : 'z. B. Ein Tag beim BVB';
+    $('tplinfo').textContent = tpl ? 'Die Vorlage legt Jingles, Tafeln und Szenen an. Der Assistent sagt dir dann, was du filmen sollst.' : 'Du holst deine Clips selbst und schneidest sie zusammen – wie bisher.';
+  };
+  tbtns.forEach(b => b.onclick = () => { tpl = b.dataset.t || null; markT(); });
+  markT();
   const mark = () => { $('fq').classList.toggle('sel', format === 'quer'); $('fh').classList.toggle('sel', format === 'hoch'); };
   mark();
   $('fq').onclick = () => { format = 'quer'; mark(); };
   $('fh').onclick = () => { format = 'hoch'; mark(); };
   $('x').onclick = closeModal;
-  $('ok').onclick = () => {
+  $('ok').onclick = async () => {
     const v = $('pnm').value.trim();
     if(!v){ $('pnm').focus(); return; }
-    closeModal(); openProject(newProject(v, format));
+    closeModal();
+    if(!tpl){ openProject(newProject(v, format)); return; }
+    const T = TEMPLATES[tpl];
+    const p = newProject(T.name.replace(/^\S+\s/, '') + ' mit ' + v, format);
+    p.template = tpl; p.music = T.music; pPut(p);
+    await openProject(p);
+    T.items.forEach((x, i) => {
+      const base = {id:newId(), added:Date.now() + i, pos:i, project:p.id};
+      let it;
+      if(x.k === 'j') it = {...base, kind:'jingle', text:x.text.replace('{name}', v), style:x.style, color:x.color};
+      else if(x.k === 'c') it = {...base, kind:'card', text:x.text.replace('{name}', v), color:x.color};
+      else it = {...base, kind:'slot', title:x.title, hint:x.hint, tip:x.tip, secs:x.secs};
+      items.push(it);
+      dbPut(it);
+    });
+    render();
+    openAssistant();
   };
 }
 $('newBtn').onclick = askNewFilm;
