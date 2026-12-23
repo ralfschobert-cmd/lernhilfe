@@ -84,6 +84,8 @@
   .empty{text-align:center;color:var(--muted);font-size:1.15rem;padding:40px 10px}
   .empty span{font-size:3rem;display:block;margin-bottom:8px}
 
+  .updatebar{position:fixed;left:12px;right:12px;top:calc(10px + env(safe-area-inset-top));z-index:50;border:none;border-radius:16px;
+    background:#5b5fc7;color:#fff;font-size:1.05rem;font-weight:800;padding:14px;box-shadow:0 8px 24px rgba(0,0,0,.3)}
   .storage{display:none;margin:14px 0 0;background:var(--card);border-radius:18px;box-shadow:var(--shadow);padding:14px}
   .storage h3{margin:0 0 6px;font-size:1.2rem}
   .storage p{margin:6px 0}
@@ -177,6 +179,7 @@
 <video id="tail" playsinline preload="auto"></video>
 
 <script>
+const APP_VERSION = '2026-12-23-1';   // bei jeder Änderung hochzählen
 const MAX_SECONDS = 60;     // erlaubte Länge pro Clip
 const TOLERANCE = 0.5;      // kleine Rundungsreserve
 const PHOTO_SECONDS = 3;    // so lange steht ein Foto im Film
@@ -1974,6 +1977,24 @@ async function showProjects(){
   });
 }
 $('projBtn').onclick = showProjects;
+
+/* ---------- Neue Version erkennen ---------- */
+// Safari und der Zwischenspeicher zeigen manchmal noch die alte Seite. Darum fragen wir den Server direkt.
+async function checkUpdate(){
+  try{
+    const r = await fetch(location.pathname + '?check=' + Date.now(), {cache:'no-store'});
+    if(!r.ok) return;
+    const m = (await r.text()).match(/APP_VERSION = '([^']+)'/);
+    if(!m || m[1] === APP_VERSION) return;
+    const bar = document.createElement('button');
+    bar.className = 'updatebar';
+    bar.textContent = '🔄 Neue Version da – hier tippen zum Aktualisieren';
+    bar.onclick = () => location.replace(location.pathname + '?v=' + encodeURIComponent(m[1]));
+    document.body.appendChild(bar);
+  }catch(e){}
+}
+setTimeout(checkUpdate, 1500);
+document.addEventListener('visibilitychange', () => { if(!document.hidden) checkUpdate(); });
 
 /* ---------- Start ---------- */
 (async () => {
