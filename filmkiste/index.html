@@ -117,6 +117,7 @@
   .swatch.sel{border-color:var(--ink)}
   .slider label{display:block;margin-top:14px;font-weight:700}
   .slider input{width:100%;height:36px}
+  .slider input:disabled{opacity:.35}
   .hint{color:var(--muted);font-size:.95rem;margin-top:8px}
   .bar{height:16px;border-radius:8px;background:var(--line);overflow:hidden;margin-top:12px}
   .bar div{height:100%;width:0;background:var(--accent2);transition:width .2s}
@@ -639,7 +640,15 @@ function trim(it){
   let s = it.start, e = it.end;
   let a = Math.max(it.audioEnd || e, e);
   rs.max = re.max = ra.max = it.duration.toFixed(1);
-  rs.value = s; re.value = e; ra.value = a;
+  rs.value = s; re.value = e;
+  // Der Ton-Schieber geht nur vom Bild-Ende bis zum Ende des Originalclips
+  const syncTail = () => {
+    const room = it.duration - e;
+    ra.min = e.toFixed(1);
+    ra.disabled = room < 0.15;
+    ra.value = a;
+  };
+  syncTail();
   v.muted = true; v.playsInline = true;
   if(it.thumb) v.poster = thumbUrl(it);
   v.src = it.url;
@@ -652,17 +661,20 @@ function trim(it){
     $('ls').textContent = 'Anfang: ' + fmt(s);
     $('le').textContent = 'Ende: ' + fmt(e);
     $('tl').textContent = 'Der Clip ist dann ' + fmt(e - s) + ' lang.';
-    $('la').textContent = a > e + 0.05 ? `🔊 Ton läuft weiter bis: ${fmt(a)} (noch ${fmt(a - e)} nach dem Bild)` : '🔊 Ton läuft weiter: nein';
+    $('la').textContent = it.duration - e < 0.15
+      ? '🔊 Ton weiterlaufen: erst oben das Ende kürzen, dann geht dieser Schieber'
+      : a > e + 0.05 ? `🔊 Ton läuft noch ${fmt(a - e)} nach dem Bild weiter` : '🔊 Ton läuft weiter: nein (nach rechts schieben)';
   };
   show();
   rs.oninput = () => { s = Math.min(+rs.value, e - MIN_CLIP); s = Math.max(0, s); rs.value = s; v.pause(); seekTo(s); show(); };
   re.oninput = () => {
     const hadCarry = a > e + 0.05;
     e = Math.max(+re.value, s + MIN_CLIP); e = Math.min(it.duration, e); re.value = e;
-    if(!hadCarry || a < e){ a = e; ra.value = a; }
+    if(!hadCarry || a < e){ a = e; }
+    syncTail();
     v.pause(); seekTo(e); show();
   };
-  ra.oninput = () => { a = Math.min(it.duration, Math.max(+ra.value, e)); ra.value = a; show(); };
+  ra.oninput = () => { a = Math.min(it.duration, Math.max(+ra.value, e)); show(); };
   $('play').onclick = () => {
     v.muted = false;
     const go = () => { seekTo(s); v.play().catch(()=>{}); };
