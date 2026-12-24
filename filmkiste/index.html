@@ -198,7 +198,7 @@
 <video id="tail" playsinline preload="auto"></video>
 
 <script>
-const APP_VERSION = '2026-12-24-1';   // bei jeder Änderung hochzählen
+const APP_VERSION = '2026-12-24-2';   // bei jeder Änderung hochzählen
 const MAX_SECONDS = 60;     // erlaubte Länge pro Clip
 const TOLERANCE = 0.5;      // kleine Rundungsreserve
 const PHOTO_SECONDS = 3;    // so lange steht ein Foto im Film
@@ -479,7 +479,6 @@ function render(){
     add('⬇️', () => move(i, 1), i === items.length - 1);
     if(it.kind === 'video') add('✂️ Kürzen', () => trim(it));
     if(it.kind === 'video') add(it.mute ? '🔇 Ton aus' : '🔊 Ton an', () => { it.mute = !it.mute; dbPut(it); render(); });
-    if(it.kind === 'video' && !it.mute) add(it.speech ? '🗣️ Sprache ✓' : '🗣️ Sprache', () => { it.speech = !it.speech; dbPut(it); render(); }, false, it.speech);
     if(it.kind === 'card') add('✏️ Ändern', () => editCard(it));
     else if(it.kind === 'jingle') add('✏️ Ändern', () => editJingle(it));
     else add('💬 Text', () => editCaption(it));
@@ -1242,8 +1241,8 @@ function ensureAudio(){
 
 /* ---------- Eingebaute Musik ---------- */
 const MUSIC_LEVEL = 0.55;   // normale Musiklautstärke
-const MUSIC_DUCK = 0.15;    // Musik während Videos (damit man die Kinder versteht)
-const MUSIC_SPEECH = 0.035; // Musik während Videos mit „Sprache“ – ganz leise
+const MUSIC_DUCK = 0.04;    // Musik während Videos mit Ton: deutlich leiser, damit man die Kinder versteht
+const MUSIC_SPEECH = 0.04;
 const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
 const X = 1, _ = 0;
 const STYLES = {
@@ -1941,8 +1940,8 @@ async function makeFilm(canvas, mime){
       begin();
       let jingle = null;
       if(it.kind === 'jingle'){
-        if(music && it.style === musicChoice){
-          // Gleiche Musik läuft schon: nicht neu starten, nur kurz voll aufdrehen
+        if(music){
+          // Hintergrundmusik läuft schon: nie unterbrechen oder neu starten – wie bei einem Werbejingle
           setMusicLevel(MUSIC_LEVEL);
         }else{
           setMusicLevel(0); jingle = playJingle(it.style, len);
