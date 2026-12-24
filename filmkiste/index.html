@@ -90,6 +90,7 @@
   .slotthumb{display:flex;align-items:center;justify-content:center;text-align:center;background:rgba(255,107,74,.12)!important;font-size:1.8rem;line-height:1.1}
   .slotthumb small{font-size:.8rem;color:var(--muted)}
   .slothint{color:var(--muted);font-size:.95rem;margin-top:4px}
+  .tools button.on{background:rgba(59,179,166,.2);border-color:var(--accent2);font-weight:700}
   .tools button.primary{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:700}
   .assistbtn{display:block;width:100%;border:none;border-radius:20px;background:#5b5fc7;color:#fff;font-size:1.4rem;font-weight:800;padding:16px;margin:0 0 10px;box-shadow:var(--shadow)}
   .assistbtn small{display:block;font-size:.9rem;font-weight:500;opacity:.9;margin-top:4px}
@@ -197,7 +198,7 @@
 <video id="tail" playsinline preload="auto"></video>
 
 <script>
-const APP_VERSION = '2026-12-23-3';   // bei jeder Änderung hochzählen
+const APP_VERSION = '2026-12-24-1';   // bei jeder Änderung hochzählen
 const MAX_SECONDS = 60;     // erlaubte Länge pro Clip
 const TOLERANCE = 0.5;      // kleine Rundungsreserve
 const PHOTO_SECONDS = 3;    // so lange steht ein Foto im Film
@@ -468,15 +469,17 @@ function render(){
 
     const tools = document.createElement('div');
     tools.className = 'tools';
-    const add = (label, fn, disabled) => {
+    const add = (label, fn, disabled, on) => {
       const b = document.createElement('button');
       b.textContent = label; b.onclick = fn; b.disabled = !!disabled;
+      if(on) b.className = 'on';
       tools.appendChild(b);
     };
     add('⬆️', () => move(i, -1), i === 0);
     add('⬇️', () => move(i, 1), i === items.length - 1);
     if(it.kind === 'video') add('✂️ Kürzen', () => trim(it));
     if(it.kind === 'video') add(it.mute ? '🔇 Ton aus' : '🔊 Ton an', () => { it.mute = !it.mute; dbPut(it); render(); });
+    if(it.kind === 'video' && !it.mute) add(it.speech ? '🗣️ Sprache ✓' : '🗣️ Sprache', () => { it.speech = !it.speech; dbPut(it); render(); }, false, it.speech);
     if(it.kind === 'card') add('✏️ Ändern', () => editCard(it));
     else if(it.kind === 'jingle') add('✏️ Ändern', () => editJingle(it));
     else add('💬 Text', () => editCaption(it));
@@ -983,6 +986,7 @@ async function handleFiles(e){
     const it = { id:newId(), kind:isPhoto ? 'photo' : 'video', blob:f, name:f.name, duration:d,
                  start:0, end:d, caption:'', captionPos:'unten', added:Date.now(), pos:items.length,
                  url:URL.createObjectURL(f) };
+    if(slot && !isPhoto) it.speech = true;   // Vorlagen-Szenen: meistens wird gesprochen
     items.splice(at, 0, it);
     at++;
     await dbPut(it);
@@ -1239,6 +1243,7 @@ function ensureAudio(){
 /* ---------- Eingebaute Musik ---------- */
 const MUSIC_LEVEL = 0.55;   // normale Musiklautstärke
 const MUSIC_DUCK = 0.15;    // Musik während Videos (damit man die Kinder versteht)
+const MUSIC_SPEECH = 0.035; // Musik während Videos mit „Sprache“ – ganz leise
 const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
 const X = 1, _ = 0;
 const STYLES = {
@@ -1718,11 +1723,11 @@ function playJingle(key, dur){
   return { stop(){ if(loop) loop.stop(); } };
 }
 
-function duck(on){
+function duck(on, speech){
   if(!audio) return;
   const g = audio.musicBus.gain, t = audio.ctx.currentTime;
   g.cancelScheduledValues(t);
-  g.setTargetAtTime(on ? MUSIC_DUCK : MUSIC_LEVEL, t, 0.15);
+  g.setTargetAtTime(!on ? MUSIC_LEVEL : speech ? MUSIC_SPEECH : MUSIC_DUCK, t, 0.15);
 }
 
 /* Musik-Auswahl mit Probehören */
@@ -1840,10 +1845,11 @@ async function makeFilm(canvas, mime){
   const eng = $('engine');
   let started = false;
   let music = null;
+  if(audio){ const g = audio.musicBus.gain; g.cancelScheduledValues(audio.ctx.currentTime); g.value = MUSIC_LEVEL; }
   const begin = () => {
     if(!started){
       rec.start(1000); started = true;
-      if(audio){ audio.musicBus.gain.value = MUSIC_LEVEL; music = startMusic(musicChoice); }
+      if(audio) music = startMusic(musicChoice);   // Lautstärke wurde vor dem Start gesetzt (Video am Anfang bleibt leise)
     }
     else if(canPause && rec.state === 'paused'){ try{ rec.resume(); }catch(e){} }
   };
@@ -1851,7 +1857,7 @@ async function makeFilm(canvas, mime){
 
   // Weiterlaufender Ton
   const tail = $('tail');
-  let tailOn = false, tailEnd = 0, videoSound = false;
+  let tailOn = false, tailEnd = 0, videoSound = false, curSpeech = false, tailSpeech = false;
   const prepareTail = it => {
     tailInUse = true;
     if(tail.src !== it.url) tail.src = it.url;
@@ -1863,13 +1869,13 @@ async function makeFilm(canvas, mime){
     if(Math.abs(tail.currentTime - it.end) > 0.15){ try{ tail.currentTime = it.end; }catch(e){} }
     tailGate(true);
     tail.play().catch(() => {});
-    tailOn = true; tailEnd = it.audioEnd;
-    duck(true);
+    tailOn = true; tailEnd = it.audioEnd; tailSpeech = !!it.speech;
+    duck(true, tailSpeech);
   };
   const stopTail = () => {
     if(!tailOn) return;
     tail.pause(); tailGate(false); tailOn = false;
-    duck(videoSound);
+    duck(videoSound, curSpeech);
   };
   const tailWatch = setInterval(() => {
     if(tailOn && (tail.currentTime >= tailEnd - 0.03 || tail.ended)) stopTail();
@@ -1895,7 +1901,8 @@ async function makeFilm(canvas, mime){
       videoGate(videoSound);
       if(videoSound && carries(it)) prepareTail(it);
       try{ await eng.play(); }catch(err){}
-      duck(videoSound || tailOn);
+      curSpeech = videoSound && !!it.speech;
+      duck(videoSound || tailOn, curSpeech || (tailOn && tailSpeech));
       begin();
       const t0 = performance.now();
       await new Promise(res => {
@@ -1915,7 +1922,8 @@ async function makeFilm(canvas, mime){
       const carry = videoSound && carries(it) && !cancelled;
       videoSound = false;
       if(carry) startTail(it);
-      duck(tailOn);
+      curSpeech = false;
+      duck(tailOn, tailSpeech);
     }else{
       if(!eng.paused) eng.pause();
       videoGate(false);
@@ -1932,7 +1940,14 @@ async function makeFilm(canvas, mime){
       paint();
       begin();
       let jingle = null;
-      if(it.kind === 'jingle'){ setMusicLevel(0); jingle = playJingle(it.style, len); }
+      if(it.kind === 'jingle'){
+        if(music && it.style === musicChoice){
+          // Gleiche Musik läuft schon: nicht neu starten, nur kurz voll aufdrehen
+          setMusicLevel(MUSIC_LEVEL);
+        }else{
+          setMusicLevel(0); jingle = playJingle(it.style, len);
+        }
+      }
       await new Promise(res => {
         const step = () => {
           if(cancelled) return res();
