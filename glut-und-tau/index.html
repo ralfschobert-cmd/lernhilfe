@@ -5,9 +5,9 @@
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="../icon.png">
 <style>
-:root{color-scheme:light;--glut:#ffdccd;--ink:#33101a;--tau:#17588f;--feld:#fffaf5;--rahmen:#6d4c4e;--gelb:#ffd84d;--kante:#e3ae99;--zelle:#fffdfa;--vor:#ffd3be;--f:#f4431f;--f2:#ffc53d;--t:#1c8be0;--t2:#0f6cbd;--za:#1d070e;--xb:#1d070e;--xr:#fff;--xs:#fff;--e1:#ff9eae;--e2:#ffd3da;--lin:#d39a00}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]):not([data-modus=hell]){color-scheme:dark;--glut:#16191d;--ink:#d6d2cb;--tau:#101a24;--feld:#2a3037;--rahmen:#0c0e11;--gelb:#d4b45a;--kante:#0c0e11;--zelle:#262c33;--vor:#3e4852;--f:#ea6a45;--f2:#f0bd62;--t:#62b1ea;--t2:#4597d6;--za:#0c0e11;--xb:#c3ccd4;--xr:#0c0e11;--xs:#0c0e11;--e1:#7d3446;--e2:#5b2835;--lin:#a88c3f}}
-:root[data-theme=dark]:not([data-modus=hell]),:root[data-modus=dunkel]{color-scheme:dark;--glut:#16191d;--ink:#d6d2cb;--tau:#101a24;--feld:#2a3037;--rahmen:#0c0e11;--gelb:#d4b45a;--kante:#0c0e11;--zelle:#262c33;--vor:#3e4852;--f:#ea6a45;--f2:#f0bd62;--t:#62b1ea;--t2:#4597d6;--za:#0c0e11;--xb:#c3ccd4;--xr:#0c0e11;--xs:#0c0e11;--e1:#7d3446;--e2:#5b2835;--lin:#a88c3f}
+:root{color-scheme:light;--glut:#f4f2ee;--ink:#2a2a2a;--tau:#fff;--feld:#fff;--rand:#8c8a86;--rahmen:#bdb9b2;--gelb:#1f69b0;--auf:#fff;--zelle:#fff;--vor:#eceae5;--f:#ee7a1d;--f2:#ffc27a;--t:#2b73c2;--t2:#2b73c2;--zei:#4a3f35;--e1:#f7b9b5;--e2:#fde3e1;--mark:#cfe3f7;--lin:#1f69b0}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]):not([data-modus=hell]){color-scheme:dark;--glut:#1b1f23;--ink:#d9d6d0;--tau:#1b1f23;--feld:#262b30;--rand:#6b737a;--rahmen:#4b5259;--gelb:#7db4e6;--auf:#14181c;--zelle:#20252a;--vor:#353c43;--f:#e58a45;--f2:#f3bb85;--t:#6badea;--t2:#6badea;--zei:#e6dfd3;--e1:#6e3238;--e2:#4a262b;--mark:#2d5478;--lin:#7db4e6}}
+:root[data-theme=dark]:not([data-modus=hell]),:root[data-modus=dunkel]{color-scheme:dark;--glut:#1b1f23;--ink:#d9d6d0;--tau:#1b1f23;--feld:#262b30;--rand:#6b737a;--rahmen:#4b5259;--gelb:#7db4e6;--auf:#14181c;--zelle:#20252a;--vor:#353c43;--f:#e58a45;--f2:#f3bb85;--t:#6badea;--t2:#6badea;--zei:#e6dfd3;--e1:#6e3238;--e2:#4a262b;--mark:#2d5478;--lin:#7db4e6}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--tau);color:var(--ink);font:500 16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip}
 h1,h2{font-family:ui-rounded,Nunito,system-ui,sans-serif;font-weight:800;line-height:1.05;margin:0}
@@ -16,8 +16,8 @@ button{font:700 16px Nunito,system-ui,sans-serif;color:inherit;cursor:pointer;to
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-<symbol id="f1" viewBox="0 0 40 40"><path d="M21 2c2 7 12 11 12 22a13 13 0 0 1-26 0c0-6 4-8 5-13 3 1 4 3 4 6 4-4 6-9 5-15z" style="fill:var(--f)"/><path d="M21 15c1 4 6 6 6 12a7 7 0 0 1-14 0c0-4 3-5 4-8l2 3c2-2 2-4 2-7z" style="fill:var(--f2)"/><circle cx="17" cy="27" r="1.5" fill="#33101a"/><circle cx="23" cy="27" r="1.5" fill="#33101a"/><path d="M18 30q2 2 4 0" stroke="#33101a" stroke-width="1.3" fill="none" stroke-linecap="round"/></symbol>
-<symbol id="f2" viewBox="0 0 40 40"><path d="M20 2c4 8 12 14 12 23a12 12 0 0 1-24 0C8 16 16 10 20 2z" style="fill:var(--t)"/><path d="M20 2c4 8 12 14 12 23a12 12 0 0 1-13 12c8-3 9-19 1-35z" style="fill:var(--t2)"/><path d="M13 20c1-3 2-4 4-6" stroke="#d3efff" stroke-width="2.4" fill="none" stroke-linecap="round"/><circle cx="16" cy="25" r="1.5" fill="#fff"/><circle cx="23" cy="25" r="1.5" fill="#fff"/><path d="M17.500 29q2 2 4 0" stroke="#fff" stroke-width="1.300" fill="none" stroke-linecap="round"/></symbol>
+<symbol id="f1" viewBox="0 0 40 40"><path d="M21 2c2 7 12 11 12 22a13 13 0 0 1-26 0c0-6 4-8 5-13 3 1 4 3 4 6 4-4 6-9 5-15z" style="fill:var(--f)"/><path d="M21 15c1 4 6 6 6 12a7 7 0 0 1-14 0c0-4 3-5 4-8l2 3c2-2 2-4 2-7z" style="fill:var(--f2)"/></symbol>
+<symbol id="f2" viewBox="0 0 40 40"><path d="M20 2c4 8 12 14 12 23a12 12 0 0 1-24 0C8 16 16 10 20 2z" style="fill:var(--t)"/><path d="M20 2c4 8 12 14 12 23a12 12 0 0 1-13 12c8-3 9-19 1-35z" style="fill:var(--t2)"/></symbol>
 </svg>
 <style>
 .top{background:var(--glut);padding:18px 16px 8px}
@@ -26,31 +26,30 @@ button{font:700 16px Nunito,system-ui,sans-serif;color:inherit;cursor:pointer;to
 h1{font-size:clamp(32px,9vw,42px)}
 #zeit{font:800 28px/1 ui-rounded,Nunito,system-ui,sans-serif;font-variant-numeric:tabular-nums}
 .unter{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}#was{margin:0}
-#modus{flex:none;min-height:44px;padding:0 14px;border:0;border-radius:12px;background:var(--feld)}
+#modus{flex:none;min-height:44px;padding:0 14px;border:1px solid var(--rand);border-radius:12px;background:var(--feld)}
 .stufen{display:flex;gap:6px;margin-bottom:12px}
-.stufen button{flex:1;min-height:44px;border:2px solid var(--ink);background:none;border-radius:12px}
-.stufen [aria-pressed=true]{background:var(--ink);color:var(--glut)}
-#brett{background:var(--rahmen);padding:10px;border-radius:22px;box-shadow:0 8px 0 var(--kante);display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}
-#brett button{position:relative;aspect-ratio:1;border:0;padding:0;border-radius:9px;background:var(--zelle)}
+.stufen button{flex:1;min-height:44px;border:1px solid var(--rand);background:var(--feld);border-radius:12px}
+.stufen [aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--glut)}
+#brett{background:var(--rahmen);padding:2px;border-radius:10px;overflow:hidden;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px}
+#brett button{position:relative;aspect-ratio:1;border:0;padding:0;border-radius:0;background:var(--zelle)}
 #brett .fix{background:var(--vor);cursor:default}
-#brett svg{width:74%;height:74%;display:block;margin:auto;animation:pop .16s ease-out;pointer-events:none}
+#brett svg{width:66%;height:66%;display:block;margin:auto;animation:pop .16s ease-out;pointer-events:none}
 #brett .linie{box-shadow:inset 0 0 0 3px var(--lin)}
-#brett .tipp{background:var(--gelb)}
+#brett .tipp{background:var(--mark)}
 #brett .fehler{background:repeating-linear-gradient(45deg,var(--e1) 0 6px,var(--e2) 6px 12px)}
-#brett i{position:absolute;z-index:2;width:26px;height:26px;border-radius:50%;border:2px solid var(--za);background:var(--gelb);pointer-events:none}
-#brett i.x{background:var(--xb);border-color:var(--xr)}
-#brett i::before,#brett i::after{content:"";position:absolute;left:4px;top:9.5px;width:14px;height:3px;border-radius:1px;background:var(--za);transform:translateY(-3.5px)}
+#brett i{position:absolute;z-index:2;width:22px;height:22px;border-radius:4px;background:var(--zelle);pointer-events:none}
+#brett i::before,#brett i::after{content:"";position:absolute;left:3px;top:9.5px;width:16px;height:3px;border-radius:1px;background:var(--zei);transform:translateY(-3.5px)}
 #brett i::after{transform:translateY(3.5px)}
-#brett i.x::before,#brett i.x::after{background:var(--xs);transform:rotate(45deg)}#brett i.x::after{transform:rotate(-45deg)}
-#brett .r{right:-15.5px;top:calc(50% - 13px)}#brett .u{bottom:-15.5px;left:calc(50% - 13px)}
+#brett i.x::before{transform:rotate(45deg)}#brett i.x::after{transform:rotate(-45deg)}
+#brett .r{right:-12px;top:calc(50% - 11px)}#brett .u{bottom:-12px;left:calc(50% - 11px)}
 #brett.fertig svg{animation:hop .5s ease-out}
 @keyframes pop{from{transform:scale(.6)}}
 @keyframes hop{40%{transform:translateY(-22%)}}
 #info{min-height:76px;margin:20px 0 8px;font-weight:700}
 .tasten{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.tasten button{min-height:48px;border:0;border-radius:14px;background:var(--feld);color:var(--ink);padding:4px}
+.tasten button{min-height:48px;border:1px solid var(--rand);border-radius:14px;background:var(--feld);color:var(--ink);padding:4px}
 .tasten button:disabled{opacity:.65;cursor:default}
-.tasten #tipp{background:var(--gelb);color:#33101a}
+.tasten #tipp{background:var(--gelb);border-color:var(--gelb);color:var(--auf)}
 </style>
 <main>
 <section class="top"><div class="wrap">
@@ -63,16 +62,14 @@ h1{font-size:clamp(32px,9vw,42px)}
 <div class="tasten" style="grid-template-columns:1fr 1fr;margin-top:8px"><button id="heute">Rätsel des Tages</button><button id="neu">Neues Rätsel</button></div>
 </div></section>
 <style>
-.welle{display:block;width:100%;height:64px;background:var(--tau);color:var(--glut)}
-.tau{color:#f4f1ec;padding:12px 16px 48px}
+.top{padding-bottom:28px}.tau{border-top:1px solid var(--rahmen);padding:26px 16px 48px}
 .tau h2{font-size:28px;margin-bottom:10px}.tau ul{padding:0;margin:0 0 28px;list-style:none;display:grid;gap:12px}
 .tau li{display:grid;grid-template-columns:76px 1fr;gap:14px;align-items:center}
-.tau li div{display:flex;justify-content:center;align-items:center;font:800 22px Nunito,sans-serif;color:var(--gelb)}
+.tau li div{display:flex;justify-content:center;align-items:center;font:800 22px Nunito,sans-serif}
 .tau li svg{width:26px;height:26px;flex:none;background:var(--zelle);border-radius:6px;padding:2px;margin:1px}
 #best{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0}
-#best dd{margin:0;font:800 30px/1.1 ui-rounded,Nunito,system-ui,sans-serif;color:var(--gelb)}
+#best dd{margin:0;font:800 30px/1.1 ui-rounded,Nunito,system-ui,sans-serif}
 </style>
-<svg class="welle" viewBox="0 0 400 64" preserveAspectRatio="none" aria-hidden="true"><path fill="currentColor" d="M0 0h400v26c-34 0-34 26-68 26s-34-26-66-26-34 26-66 26-34-26-68-26-34 26-66 26S34 26 0 26z"/></svg>
 <section class="tau"><div class="wrap">
 <h2>So geht es</h2>
 <ul>
