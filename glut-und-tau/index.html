@@ -5,9 +5,9 @@
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="../icon.png">
 <style>
-:root{color-scheme:light;--glut:#ff8566;--ink:#33101a;--tau:#0d5a9e;--feld:#fffaf5;--fix:#ffe0d2;--rahmen:#33101a;--gelb:#ffd84d;--rot:#c4002f;--kante:#c94f35}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--glut:#5c1d1f;--ink:#ffe9e0;--tau:#0a2c50;--feld:#2b1318;--fix:#48232a;--rahmen:#17070b;--rot:#ff8fa3;--kante:#3a0f12}}
-:root[data-theme=dark]{color-scheme:dark;--glut:#5c1d1f;--ink:#ffe9e0;--tau:#0a2c50;--feld:#2b1318;--fix:#48232a;--rahmen:#17070b;--rot:#ff8fa3;--kante:#3a0f12}
+:root{color-scheme:light;--glut:#ff8566;--ink:#33101a;--tau:#0d5a9e;--feld:#fffaf5;--fix:#ffe0d2;--rahmen:#33101a;--gelb:#ffd84d;--rot:#c4002f;--kante:#c94f35;--zelle:#fffdfa;--vor:#ffcfb8}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--glut:#5c1d1f;--ink:#ffe9e0;--tau:#0a2c50;--feld:#2b1318;--fix:#48232a;--rahmen:#17070b;--rot:#ff8fa3;--kante:#3a0f12;--zelle:#f7ebe4;--vor:#dfb09c}}
+:root[data-theme=dark]{color-scheme:dark;--glut:#5c1d1f;--ink:#ffe9e0;--tau:#0a2c50;--feld:#2b1318;--fix:#48232a;--rahmen:#17070b;--rot:#ff8fa3;--kante:#3a0f12;--zelle:#f7ebe4;--vor:#dfb09c}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--tau);color:var(--ink);font:500 16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip}
 h1,h2{font-family:ui-rounded,Nunito,system-ui,sans-serif;font-weight:800;line-height:1.05;margin:0}
@@ -29,22 +29,26 @@ h1{font-size:clamp(32px,9vw,42px)}
 .stufen{display:flex;gap:6px;margin-bottom:12px}
 .stufen button{flex:1;min-height:44px;border:2px solid var(--ink);background:none;border-radius:12px}
 .stufen [aria-pressed=true]{background:var(--ink);color:var(--glut)}
-#brett{background:var(--rahmen);padding:10px;border-radius:22px;box-shadow:0 8px 0 var(--kante);display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
-#brett button{position:relative;aspect-ratio:1;border:0;padding:0;border-radius:9px;background:var(--feld)}
-#brett .fix{background:var(--fix);cursor:default}
-#brett svg{width:78%;height:78%;display:block;margin:auto;animation:pop .16s ease-out;pointer-events:none}
-#brett .linie{box-shadow:inset 0 0 0 3px var(--gelb)}
+#brett{background:var(--rahmen);padding:10px;border-radius:22px;box-shadow:0 8px 0 var(--kante);display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}
+#brett button{position:relative;aspect-ratio:1;border:0;padding:0;border-radius:9px;background:var(--zelle)}
+#brett .fix{background:var(--vor);cursor:default}
+#brett svg{width:74%;height:74%;display:block;margin:auto;animation:pop .16s ease-out;pointer-events:none}
+#brett .linie{box-shadow:inset 0 0 0 4px #e0a800}
 #brett .tipp{background:var(--gelb)}
 #brett .fehler{background:repeating-linear-gradient(45deg,#ff9eae 0 6px,#ffd3da 6px 12px)}
-#brett i{position:absolute;z-index:2;width:22px;height:22px;border-radius:50%;background:var(--gelb);color:#33101a;font:800 18px/22px Nunito,sans-serif;text-align:center;pointer-events:none}
-#brett .r{right:-13px;top:calc(50% - 11px)}#brett .u{bottom:-13px;left:calc(50% - 11px)}
+#brett i{position:absolute;z-index:2;width:26px;height:26px;border-radius:50%;border:2px solid #1d070e;background:#ffd84d;pointer-events:none}
+#brett i.x{background:#1d070e;border-color:#fff}
+#brett i::before,#brett i::after{content:"";position:absolute;left:4px;top:9.5px;width:14px;height:3px;border-radius:1px;background:#1d070e;transform:translateY(-3.5px)}
+#brett i::after{transform:translateY(3.5px)}
+#brett i.x::before,#brett i.x::after{background:#fff;transform:rotate(45deg)}#brett i.x::after{transform:rotate(-45deg)}
+#brett .r{right:-15.5px;top:calc(50% - 13px)}#brett .u{bottom:-15.5px;left:calc(50% - 13px)}
 #brett.fertig svg{animation:hop .5s ease-out}
 @keyframes pop{from{transform:scale(.6)}}
 @keyframes hop{40%{transform:translateY(-22%)}}
 #info{min-height:76px;margin:20px 0 8px;font-weight:700}
 .tasten{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .tasten button{min-height:48px;border:0;border-radius:14px;background:var(--feld);color:var(--ink);padding:4px}
-.tasten button:disabled{opacity:.5;cursor:default}
+.tasten button:disabled{opacity:.65;cursor:default}
 .tasten #tipp{background:var(--gelb);color:#33101a}
 </style>
 <main>
@@ -123,7 +127,7 @@ const best=lade('-best')||{};
 const start=(seed,stufe,s)=>{R=erzeuge(seed,stufe);S=s||{seed,stufe,g:R.start.slice(),h:[],ms:0,fertig:false,tipps:0};tippp=null;zeigF=fehler(S.g,R.Z);$('info').textContent=S.fertig?ende():'Tippe auf ein leeres Feld.';male()};
 const sichern=()=>merke('-spiel',S);
 const ende=()=>`Gelöst in ${uhr(S.ms)}${S.tipps?`, mit ${S.tipps} ${S.tipps==1?'Tipp':'Tipps'}`:' ohne Tipp'}!`;
-const zeichen=(n,k,c)=>k<5&&R.Z[n][k]?`<i class="${c}">${R.Z[n][k]==1?'=':'×'}</i>`:'';
+const zeichen=(n,k,c)=>k<5&&R.Z[n][k]?`<i class="${c}${R.Z[n][k]==1?'':' x'}"></i>`:'';
 const wort=(n,k,o)=>k<5&&R.Z[n][k]?`, ${R.Z[n][k]==1?'gleich wie':'anders als'} ${o}`:'';
 $('brett').innerHTML=Array(36).fill('<button type="button"></button>').join('');
 const B=[...$('brett').children];
